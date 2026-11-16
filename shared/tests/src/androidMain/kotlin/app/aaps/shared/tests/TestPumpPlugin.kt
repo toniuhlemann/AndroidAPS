@@ -45,7 +45,11 @@ class TestPumpPlugin(val rh: ResourceHelper) : PumpWithConcentration {
     override fun isInitialized(): Boolean = true
     override fun isSuspended(): Boolean = pumpSuspended
     override fun isBusy(): Boolean = false
+    /** How often the queue asked to connect. */
+    var connectCalls = 0
+
     override fun connect(reason: String) {
+        connectCalls++
         connected = true
     }
 
@@ -79,7 +83,12 @@ class TestPumpPlugin(val rh: ResourceHelper) : PumpWithConcentration {
     override val reservoirLevel: StateFlow<PumpInsulin> = _reservoirLevel
     private val _batteryLevel = MutableStateFlow<Int?>(null)
     override val batteryLevel: StateFlow<Int?> = _batteryLevel
-    override suspend fun deliverTreatment(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult = PumpEnactResultObject(rh).success(true)
+    /** Runs while a bolus is given, for a test that needs a bolus to take some time or to lose the link. */
+    var duringBolus: suspend () -> Unit = {}
+    override suspend fun deliverTreatment(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult {
+        duringBolus()
+        return PumpEnactResultObject(rh).success(true)
+    }
     override fun stopBolusDelivering() { /* not needed */
     }
 
