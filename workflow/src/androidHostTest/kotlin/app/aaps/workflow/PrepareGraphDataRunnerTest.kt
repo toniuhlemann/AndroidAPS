@@ -58,7 +58,7 @@ class PrepareGraphDataRunnerTest : TestBaseWithProfile() {
         PrepareGraphDataRunner(
             aapsLogger, workflowChainData, dateUtil, mockedRxBus, persistenceLayer,
             activePlugin, profileFunction, profileUtil, preferences, config, profiler, decimalFormatter,
-            TestScope(), autosensDataProvider
+            fabricPrivacy, TestScope(), autosensDataProvider
         )
 
     // The runner asks this between phases; nothing in these tests stops a run part way.
@@ -198,6 +198,75 @@ class PrepareGraphDataRunnerTest : TestBaseWithProfile() {
 
         assertThat(runner().prepareGraphsAfterLoop(data, isStopped = { true })).isFalse()
         verify(signals, never()).emitProgress(eq(ProgressData.DRAW_IOB), any())
+    }
+
+    /**
+     * #5662: the loop runs only after a prepare phase that succeeded, and it needs nothing the graph steps
+     * write. An error in a graph step must cost the graph, not the loop run for this glucose reading.
+     */
+    @Test
+    fun `an error in a graph step does not fail the phase`() = runTest {
+        stubSuspendCalls()
+        val error = IllegalStateException("broken readings")
+        whenever(persistenceLayer.getBgReadingsDataFromTimeToTime(any(), any(), any())).thenThrow(error)
+        whenever(workflowChainData.prepareFor(any(), any())).thenReturn(buildData(bgDataReload = false, emitFinalProgress = true))
+
+        val result = run()
+
+        assertIs<WorkOutcome.Success>(result)
+        // The steps after it still ran
+        verify(cache).updateIobGraph(any())
+        verify(signals).emitProgress(eq(ProgressData.DRAW_FINAL), any())
+        verify(fabricPrivacy).logException(error)
+    }
+
+    @Test
+    fun `an error in the IOB graph step does not fail the phase`() = runTest {
+        stubSuspendCalls()
+        val error = IllegalStateException("broken prediction")
+        whenever(dataIobCob.calculateIobArrayForSMB(any(), any(), any(), any())).thenThrow(error)
+        whenever(workflowChainData.prepareFor(any(), any())).thenReturn(buildData(bgDataReload = false, emitFinalProgress = true))
+
+        val result = run()
+
+        assertIs<WorkOutcome.Success>(result)
+        verify(signals).emitProgress(eq(ProgressData.DRAW_FINAL), any())
+        verify(fabricPrivacy).logException(error)
+    }
+
+    /** The loop needs the IOB and COB pass, so an error there must still fail the phase, and the loop must not run. */
+    @Test
+    fun `an error in the IOB and COB pass still fails the phase`() = runTest {
+        stubSuspendCalls()
+        val error = IllegalStateException("broken IOB")
+        whenever(profileFunction.isProfileValid(any())).thenThrow(error)
+        whenever(workflowChainData.prepareFor(any(), any())).thenReturn(buildData(bgDataReload = false, emitFinalProgress = true))
+
+        val thrown = runCatching { run() }.exceptionOrNull()
+
+        assertThat(thrown).isSameInstanceAs(error)
+        // Reported by the executor, which turns the throw into a failed phase
+        verify(fabricPrivacy, never()).logException(any())
+    }
+
+    /**
+     * Fork patch 0033 with #5662: for MAIN the graph steps run after the loop. An error in one of them must
+     * cost the graph only. Before, it ended the post phase, so the widget and the predictions were not
+     * updated for this reading.
+     */
+    @Test
+    fun `fork 0033 - an error in a graph step after the loop does not end the graph phases`() = runTest {
+        stubSuspendCalls()
+        val error = IllegalStateException("broken readings")
+        whenever(persistenceLayer.getBgReadingsDataFromTimeToTime(any(), any(), any())).thenThrow(error)
+        val data = buildData(bgDataReload = false, emitFinalProgress = false, graphsAfterLoop = true)
+
+        assertThat(runner().prepareGraphsAfterLoop(data, isStopped = { false })).isTrue()
+
+        // The IOB graph step after it still ran
+        verify(cache).updateIobGraph(any())
+        verify(signals).emitProgress(eq(ProgressData.DRAW_IOB), any())
+        verify(fabricPrivacy).logException(error)
     }
 
     /**
