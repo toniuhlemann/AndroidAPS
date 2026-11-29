@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -22,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import app.aaps.core.data.format.NumberFormat
 import app.aaps.core.interfaces.InterfacesStrings
 import app.aaps.core.interfaces.overview.FuseOverviewSource
@@ -34,11 +36,19 @@ import app.aaps.core.ui.compose.stringResource
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Test tags of the meal dialog: the two input rows, the line below them and the button "Mahlzeit". */
+/** Test tags of the meal dialog: the two input rows, the budget line above the buttons and the button "Mahlzeit". */
 const val FUSE_MEAL_CARBS_TAG = "fuse_meal_carbs"
 const val FUSE_MEAL_ABSORPTION_TAG = "fuse_meal_absorption"
-const val FUSE_MEAL_INPUT_LINE_TAG = "fuse_meal_input_line"
+const val FUSE_MEAL_BUDGET_LINE_TAG = "fuse_meal_budget_line"
 const val FUSE_MEAL_BUTTON_TAG = "fuse_meal_button"
+
+/** The lines that must be seen at once: a warning, and why there is no account. */
+const val FUSE_MEAL_WARNING_TAG = "fuse_meal_warning"
+const val FUSE_MEAL_NO_ACCOUNT_TAG = "fuse_meal_no_account"
+
+/** The explanation of the buttons, folded away: the button that opens it and its text. */
+const val FUSE_MEAL_EXPLAIN_TAG = "fuse_meal_explain"
+const val FUSE_MEAL_EXPLAIN_TEXT_TAG = "fuse_meal_explain_text"
 
 /** Meal photo: the button that opens the photo estimate, and the line that names the meal it filled in. */
 const val FUSE_MEAL_PHOTO_TAG = "fuse_meal_photo"
@@ -50,10 +60,14 @@ const val FUSE_MEAL_PHOTO_LINE_TAG = "fuse_meal_photo_line"
  *
  * With an expectation account: "Mahlzeit", "Snack" (Toni 24.10.2026: the same account with the smaller snack scale)
  * or "Nur Marker - 0 U", one below the other, each with the amount that goes out at once at most. Without an account
- * only "Nur Marker - 0 U". The text says in one sentence that "Nur Marker" gives nothing at the press and FUSE only
- * reacts when glucose rises. A measured low, manual insulin of the last hour and an evidence window that runs out are
- * named in the text. A choice acts exactly once (double tap protection, as in the fork). Whether to ask at all is
- * decided by FUSE ([FuseOverviewSource.fuseMarkerPrompt]), not here.
+ * only "Nur Marker - 0 U". A choice acts exactly once (double tap protection, as in the fork). Whether to ask at all
+ * is decided by FUSE ([FuseOverviewSource.fuseMarkerPrompt]), not here.
+ *
+ * Compact (Toni 29.11.2026, UI ground rules: what matters is seen at once, long text is folded away). On top stand
+ * only the lines a person must see: a measured low, manual insulin of the last hour, an evidence window that runs out,
+ * and why there is no account - in their old wording, the warnings in the error colour. One line above the buttons
+ * always names the budget. The sentences that explain the buttons ("Nur Marker" gives nothing at the press and FUSE
+ * only reacts when glucose rises, and so on) are the same as before, behind the button "Erklaerung".
  *
  * Meal input (Toni 25.11.2026): two optional numbers for the carbs and the absorption time of the meal, with the
  * controls of the carbs dialog (a number field with -/+, the quick add buttons of the carbs dialog, the time in half
@@ -75,6 +89,8 @@ fun FuseMealPromptDialog(
     onPhoto: (() -> Unit)? = null,
 ) {
     var chosen by remember { mutableStateOf(false) }
+    // The explanation of the buttons is folded away until it is asked for.
+    var explain by rememberSaveable { mutableStateOf(false) }
     val input = facts.mealInput?.takeIf { facts.expectationOnlyMaxU != null }
     // Meal photo (Toni 29.11.2026): a fresh result of the photo estimate fills the two fields - as a start value that
     // can be changed like a typed one. A new result fills them again. FUSE has checked the values; the rows keep them
@@ -96,16 +112,22 @@ fun FuseMealPromptDialog(
     val maxU = offer?.budgetU ?: facts.expectationOnlyMaxU
     val initialU = offer?.initialU ?: facts.expectationOnlyInitialU
     val snackMaxU = facts.snackMaxU?.takeIf { maxU != null && onSnack != null }
-    val text = buildString {
-        append(
-            if (maxU != null) stringResource(CoreUiStrings.fuse_meal_confirm_expectation_only_text, maxU)
-            else stringResource(CoreUiStrings.fuse_meal_confirm_no_account)
-        )
-        snackMaxU?.let { append(" ").append(stringResource(CoreUiStrings.fuse_meal_confirm_snack_text, it)) }
-        append("\n\n").append(stringResource(CoreUiStrings.fuse_meal_confirm_no_prime_text))
-        if (facts.measuredLow) append("\n\n").append(stringResource(CoreUiStrings.fuse_meal_confirm_low))
-        facts.foreignBolusU?.takeIf { it > 0.0 }?.let { append("\n\n").append(stringResource(CoreUiStrings.fuse_meal_confirm_foreign, it)) }
-        facts.episodeRestMin?.let { append("\n\n").append(stringResource(CoreUiStrings.fuse_meal_confirm_episode, it)) }
+    // What must be seen at once, each in its old wording: why "Mahlzeit" is missing, and the warnings.
+    val noAccount = if (maxU == null) stringResource(CoreUiStrings.fuse_meal_confirm_no_account) else null
+    val warnings = buildList {
+        if (facts.measuredLow) add(stringResource(CoreUiStrings.fuse_meal_confirm_low))
+        facts.foreignBolusU?.takeIf { it > 0.0 }?.let { add(stringResource(CoreUiStrings.fuse_meal_confirm_foreign, it)) }
+        facts.episodeRestMin?.let { add(stringResource(CoreUiStrings.fuse_meal_confirm_episode, it)) }
+    }
+    // What explains the buttons - the same sentences as before, shown only when asked for.
+    val explanation = buildString {
+        if (maxU != null) {
+            append(stringResource(CoreUiStrings.fuse_meal_confirm_expectation_only_text, maxU))
+            snackMaxU?.let { append(" ").append(stringResource(CoreUiStrings.fuse_meal_confirm_snack_text, it)) }
+            append("\n\n")
+        }
+        append(stringResource(CoreUiStrings.fuse_meal_confirm_no_prime_text))
+        if (input != null) append("\n\n").append(stringResource(CoreUiStrings.fuse_meal_input_hint))
     }
 
     fun once(action: () -> Unit) {
@@ -127,7 +149,22 @@ fun FuseMealPromptDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(AapsSpacing.medium)
             ) {
-                Text(text)
+                if (noAccount != null) Text(text = noAccount, modifier = Modifier.testTag(FUSE_MEAL_NO_ACCOUNT_TAG))
+                warnings.forEach { warning ->
+                    Text(
+                        text = warning,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag(FUSE_MEAL_WARNING_TAG)
+                    )
+                }
+                if (explain) Text(
+                    text = explanation,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(FUSE_MEAL_EXPLAIN_TEXT_TAG)
+                )
                 if (input != null) {
                     // Meal photo: the viewer app estimates the meal from photos and fills the two fields below.
                     if (facts.mealPhotoOffered && onPhoto != null) OutlinedButton(
@@ -177,22 +214,26 @@ fun FuseMealPromptDialog(
                         unitLabel = InterfacesStrings.shorthour,
                         modifier = Modifier.testTag(FUSE_MEAL_ABSORPTION_TAG)
                     )
-                    // One line that is always there and only changes its text: the hint, what the input books, or
-                    // why FUSE cannot book it. A line that appears is not announced by a screen reader; one that
-                    // changes is. The region is set only for the error, so the other texts stay quiet.
-                    Text(
-                        text = when {
-                            !inputValid   -> stringResource(CoreUiStrings.fuse_meal_input_invalid)
-                            offer != null -> stringResource(CoreUiStrings.fuse_meal_input_effect, offer.budgetU, offer.windowMin)
-                            else          -> stringResource(CoreUiStrings.fuse_meal_input_hint)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (inputValid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-                        modifier = Modifier
-                            .testTag(FUSE_MEAL_INPUT_LINE_TAG)
-                            .semantics { if (!inputValid) liveRegion = LiveRegionMode.Assertive }
-                    )
                 }
+                // The budget line: always there with an account, and it only changes its text - the budget, what the
+                // input books, or why FUSE cannot book it. A line that appears is not announced by a screen reader; one
+                // that changes is. The region is set only for the error, so the other texts stay quiet.
+                if (maxU != null) Text(
+                    text = when {
+                        !inputValid                        -> stringResource(CoreUiStrings.fuse_meal_input_invalid)
+                        offer != null && snackMaxU != null ->
+                            stringResource(CoreUiStrings.fuse_meal_input_effect_snack, offer.budgetU, offer.windowMin, snackMaxU)
+
+                        offer != null                      -> stringResource(CoreUiStrings.fuse_meal_input_effect, offer.budgetU, offer.windowMin)
+                        snackMaxU != null                  -> stringResource(CoreUiStrings.fuse_meal_budget_snack, maxU, snackMaxU)
+                        else                               -> stringResource(CoreUiStrings.fuse_meal_budget, maxU)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (inputValid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .testTag(FUSE_MEAL_BUDGET_LINE_TAG)
+                        .semantics { if (!inputValid) liveRegion = LiveRegionMode.Assertive }
+                )
                 // The amount on the button is what goes out at once at most - the initial portion, never more than
                 // the budget. With a meal input it is the amount for this meal.
                 if (maxU != null) Button(
@@ -216,6 +257,12 @@ fun FuseMealPromptDialog(
                 OutlinedButton(onClick = { once(onNoPrime) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(CoreUiStrings.fuse_meal_confirm_no_prime))
                 }
+            }
+        },
+        // Not an answer: it only opens and closes the explanation of the buttons.
+        dismissButton = {
+            TextButton(onClick = { explain = !explain }, modifier = Modifier.testTag(FUSE_MEAL_EXPLAIN_TAG)) {
+                Text(stringResource(if (explain) CoreUiStrings.fuse_meal_explain_less else CoreUiStrings.fuse_meal_explain))
             }
         },
         confirmButton = {

@@ -106,6 +106,11 @@ with stable glucose):
   block a meal); a measured low, a predicted low and falling glucose still stop it. With "Mahlzeit", "Snack" and a
   bolus-wizard meal the channel stays off in the window, because the account doses there.
 
+The dialog is compact (29 November 2026). On top stand only the lines that must be seen at once, in the error colour: a
+measured low, manual insulin of the last hour, an evidence window that runs out. One line above the buttons always
+names the budget. The sentences that explain the buttons open with *Erklärung*. The input is as before: the number
+can be typed, stepped with −/+ or added with the quick add buttons.
+
 **What a press changes.** For the meal authorization (default **120 minutes**) each cycle runs in the **MEAL** dosing
 profile with a larger exposure limit, and the rebound window after a low no longer blocks meal dosing. Afterwards FUSE
 falls back to the normal **CORRECTION** profile on its own. A second press within 90 minutes withdraws the marker (with a
@@ -510,7 +515,9 @@ prüft jede mit der angekündigten Mahlzeit. Ein gemessenes Tief, das gemessene 
 größer als die Kurve, darf das Konto den Überschuss zusätzlich geben, höchstens den eingestellten **Nachschlag** (Anteil
 des Budgets, ab Werk 0 = aus). Am Knopf wählt man „Mahlzeit“, „Snack“ (dasselbe Konto mit dem kleineren
 Snack-Skalierer, ab Werk 1,0 — nie mehr als eine Mahlzeit) oder „Nur Marker · 0 U“; jeder Knopf zeigt, wie viel
-höchstens sofort abgeht. Bei „Nur Marker“ geht beim Druck nichts ab, und der Druck-Kanal bleibt im Fenster an (mit
+höchstens sofort abgeht. Der Dialog ist kompakt (29.11.2026): oben stehen nur die Hinweise, die man sofort sehen muss
+(gemessenes Tief, manueller Bolus der letzten Stunde, ablaufendes Evidenz-Fenster), in der Warnfarbe; eine Zeile über
+den Knöpfen nennt immer das Budget; die erklärenden Sätze öffnet „Erklärung“. Bei „Nur Marker“ geht beim Druck nichts ab, und der Druck-Kanal bleibt im Fenster an (mit
 den Mahlzeit-Grenzen und eigener Schwelle „Druck-Schwelle Nur Marker“, 0 = Tag/Nacht) — gedacht für langsame oder
 fettreiche Mahlzeiten. Ein Tief im Fenster hält den Kanal danach nicht zurück (das Rebound-Fenster sperrt keine
 Mahlzeit); gemessenes Tief, erwartetes Tief und fallender Zucker stoppen ihn weiter. Ohne Kurve dosiert FUSE wie ohne

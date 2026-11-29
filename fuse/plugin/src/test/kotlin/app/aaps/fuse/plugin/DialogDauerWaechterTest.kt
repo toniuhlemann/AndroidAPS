@@ -54,6 +54,8 @@ class DialogDauerWaechterTest {
         for (name in listOf(
             "fuse_meal_confirm_expectation_only_text", "fuse_meal_confirm_snack_text",
             "fuse_meal_confirm_expectation_only", "fuse_meal_confirm_snack",
+            // Toni 29.11.2026 (kompakter Dialog): die Budget-Zeile nennt ihre Mengen genauso als Parameter.
+            "fuse_meal_budget", "fuse_meal_budget_snack", "fuse_meal_input_effect", "fuse_meal_input_effect_snack",
         )) {
             val text = inhalt(name)
             assertTrue(text.contains("%1\$.2f")) { "die Menge fehlt als Parameter: $name = $text" }
