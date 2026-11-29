@@ -227,6 +227,8 @@ object FuseController {
         val markerCarbsInsulinU: Double = 0.0,
         /** Mahlzeit-Eingabe: die Absorptionszeit am Marker [min]; 0 = keine Angabe. Reines Messfeld. */
         val markerAbsorptionMin: Int = 0,
+        /** Mahlzeit aus Foto (Toni 29.11.2026): die Kennung des Scans im Viewer zu diesem Marker als Zahl; 0 = keiner. Nur Trail. */
+        val markerScanId: Long = 0L,
         /** Rebound-Bedingung lag an, wurde aber durch einen aktiven Marker
          *  entwaffnet (Gas-vor-Bremse NUR fuer erklaertes Wissen, 08.08.):
          *  das Fenster schuetzt vor dem Jagen UNANGEKUENDIGTER Hypo-

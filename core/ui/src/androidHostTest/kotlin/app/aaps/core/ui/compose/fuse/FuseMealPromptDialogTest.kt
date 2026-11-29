@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import app.aaps.core.interfaces.overview.FuseOverviewSource
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -189,5 +190,92 @@ class FuseMealPromptDialogTest {
         pressMeal()
 
         assertThat(chosen).isEmpty()
+    }
+
+    // ---- Meal photo (Toni 29.11.2026): the photo estimate of the viewer fills the two fields ---------------------------
+
+    private var photoOpened = 0
+    private val photo = FuseOverviewSource.MealPhotoResult(carbsG = 60, absorptionMin = 210, label = "Nudeln mit Sosse", scanId = "20260101-123000")
+
+    private fun showPhoto(
+        result: FuseOverviewSource.MealPhotoResult? = null, offered: Boolean = true, canOpen: Boolean = true, withInput: Boolean = true,
+    ) = compose.setContent {
+        MaterialTheme {
+            FuseMealPromptDialog(
+                facts = FuseOverviewSource.MarkerPromptFacts(
+                    measuredLow = false, expectationOnlyMaxU = 9.0, expectationOnlyInitialU = 4.5,
+                    mealInput = input.takeIf { withInput }, mealPhotoOffered = offered, mealPhoto = result,
+                ),
+                onExpectationOnly = { carbsG, absorptionMin -> chosen += carbsG to absorptionMin },
+                onNoPrime = {},
+                onCancel = {},
+                onPhoto = if (canOpen) ({ photoOpened++ }) else null,
+            )
+        }
+    }
+
+    @Test
+    fun thePhotoButtonOpensTheEstimateAndChoosesNothing() {
+        showPhoto()
+
+        compose.onNodeWithTag(FUSE_MEAL_PHOTO_LINE_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(FUSE_MEAL_PHOTO_TAG).performScrollTo().performClick()
+
+        assertThat(photoOpened).isEqualTo(1)
+        assertThat(chosen).isEmpty()
+    }
+
+    @Test
+    fun withoutTheOptionThereIsNoPhotoButton() {
+        showPhoto(offered = false)
+
+        compose.onNodeWithTag(FUSE_MEAL_PHOTO_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(FUSE_MEAL_CARBS_TAG).assertExists()
+    }
+
+    @Test
+    fun whenTheEstimateCannotBeOpenedThereIsNoPhotoButton() {
+        showPhoto(canOpen = false)
+
+        compose.onNodeWithTag(FUSE_MEAL_PHOTO_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aPhotoResultFillsTheFieldsAndGoesOutOnlyWithThePress() {
+        showPhoto(result = photo)
+
+        compose.onNodeWithTag(FUSE_MEAL_PHOTO_LINE_TAG).assertTextContains("Nudeln mit Sosse", substring = true)
+        compose.onNodeWithTag(FUSE_MEAL_INPUT_LINE_TAG).assertTextContains("Budget 6", substring = true)
+        compose.onNodeWithTag(FUSE_MEAL_INPUT_LINE_TAG).assertTextContains("Fenster 210 min", substring = true)
+        // A long absorption time: a quarter of the budget goes out at once in this stand-in.
+        compose.onNodeWithTag(FUSE_MEAL_BUTTON_TAG).assertIsEnabled().assertTextContains("Mahlzeit · 1", substring = true)
+        // Filling the fields chooses nothing: only the press does.
+        assertThat(chosen).isEmpty()
+        pressMeal()
+
+        assertThat(chosen).containsExactly(60 to 210)
+    }
+
+    @Test
+    fun aPhotoResultCanBeChangedBeforeThePress() {
+        showPhoto(result = photo)
+
+        field(FUSE_MEAL_CARBS_TAG).performTextReplacement("48")
+
+        compose.onNodeWithTag(FUSE_MEAL_INPUT_LINE_TAG).assertTextContains("Budget 4", substring = true)
+        pressMeal()
+
+        assertThat(chosen).containsExactly(48 to 210)
+    }
+
+    @Test
+    fun withoutTheInputFieldsAPhotoResultFillsNothing() {
+        showPhoto(result = photo, withInput = false)
+
+        compose.onNodeWithTag(FUSE_MEAL_PHOTO_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(FUSE_MEAL_PHOTO_LINE_TAG).assertDoesNotExist()
+        pressMeal()
+
+        assertThat(chosen).containsExactly(0 to 0)
     }
 }

@@ -1109,6 +1109,25 @@ class MainViewModel(
         _fuseMealPrompt.value = null
     }
 
+    /**
+     * Meal photo (Toni 29.11.2026): the photo estimate answered, or was left without an answer ([photo] `null`). FUSE
+     * checks and keeps the result; the question is shown again with it, so the dialog fills its two fields. The event
+     * id of the open question stays - it belongs to the press. Without an open question (this screen was created
+     * again meanwhile) a result opens the question as a press does. A marker that started meanwhile closes it: this
+     * way never asks to withdraw a meal.
+     */
+    fun onFuseMealPhoto(photo: FuseOverviewSource.MealPhotoResult?) {
+        val source = fuseSource() ?: return
+        viewModelScope.launch {
+            val now = dateUtil.now()
+            source.fuseMealPhotoResult(now, photo)
+            val open = _fuseMealPrompt.value
+            if (open == null && photo == null) return@launch
+            val facts = source.fuseMarkerPrompt(now)
+            _fuseMealPrompt.value = facts?.let { FuseMealPrompt(it, open?.eventId ?: source.fuseMarkerEreignis(), now) }
+        }
+    }
+
     /** Undo of the noted withdrawal. @return whether one was still open */
     suspend fun undoFuseMealWithdrawal(): Boolean {
         val undone = fuseSource()?.fuseMarkerRuecknahmeRueckgaengig(dateUtil.now()) == true

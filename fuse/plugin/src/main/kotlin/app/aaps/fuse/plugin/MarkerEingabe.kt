@@ -15,8 +15,12 @@ import kotlin.math.roundToLong
  */
 internal object MarkerEingabe {
 
-    /** Was ein Marker festhaelt. [carbsG] ist nur fuer Trail und Anzeige; gerechnet wird mit [eingabe]. */
-    data class Stand(val carbsG: Int, val eingabe: EarlySupply.MealInput)
+    /**
+     * Was ein Marker festhaelt. [carbsG] ist nur fuer Trail und Anzeige; gerechnet wird mit [eingabe]. [scanId]
+     * (Mahlzeit aus Foto, Toni 29.11.2026): die Kennung des Scans im Viewer, aus dem die Eingabe stammt, als Zahl; 0 =
+     * keiner. Auch sie ist nur fuer Trail und Anzeige.
+     */
+    data class Stand(val carbsG: Int, val eingabe: EarlySupply.MealInput, val scanId: Long = 0L)
 
     val KEINE = Stand(0, EarlySupply.MealInput.NONE)
 
@@ -35,6 +39,7 @@ internal object MarkerEingabe {
         preferences.put(FuseLongKey.MealMarkerCarbsG, stand.carbsG.toLong())
         preferences.put(FuseLongKey.MealMarkerCarbsInsulinMilliU, milliU(stand.eingabe.carbsInsulinU))
         preferences.put(FuseLongKey.MealMarkerAbsorptionMin, stand.eingabe.absorptionMin.toLong())
+        preferences.put(FuseLongKey.MealMarkerScanId, stand.scanId.coerceAtLeast(0L))
     }
 
     /** Was der laufende Marker traegt. Ein Wert ausserhalb seiner Grenzen gilt als keine Angabe. */
@@ -44,7 +49,10 @@ internal object MarkerEingabe {
             .takeIf { it in 1L..EarlySupply.MAX_INPUT_ABSORPTION_MIN.toLong() }?.toInt() ?: 0
         val kh = preferences.get(FuseLongKey.MealMarkerCarbsG)
             .takeIf { khInsulin > 0.0 && it in 1L..EarlySupply.MAX_INPUT_CARBS_G.toLong() }?.toInt() ?: 0
-        return if (khInsulin <= 0.0 && zeit == 0) KEINE else Stand(kh, EarlySupply.MealInput(khInsulin, zeit))
+        if (khInsulin <= 0.0 && zeit == 0) return KEINE
+        // Die Kennung des Scans gehoert zur Eingabe: ohne Eingabe gibt es keine.
+        val scan = preferences.get(FuseLongKey.MealMarkerScanId).takeIf { it > 0L } ?: 0L
+        return Stand(kh, EarlySupply.MealInput(khInsulin, zeit), scan)
     }
 
     private fun milliU(u: Double): Long = if (u.isFinite() && u > 0.0) (u * 1000.0).roundToLong() else 0L

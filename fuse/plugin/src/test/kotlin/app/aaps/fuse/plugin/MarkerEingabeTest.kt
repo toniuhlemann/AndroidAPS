@@ -80,4 +80,34 @@ class MarkerEingabeTest {
         gespeichert(khG = 0, khMilliU = 6000, zeitMin = 0)
         assertEquals(MarkerEingabe.Stand(0, EarlySupply.MealInput(6.0, 0)), MarkerEingabe.lesen(preferences))
     }
+
+    // ---- Mahlzeit aus Foto (Toni 29.11.2026): die Kennung des Scans gehoert zur Eingabe --------------------------------
+
+    @Test
+    fun `die Kennung des Scans wird mit der Eingabe geschrieben und gelesen`() {
+        val mitScan = MarkerEingabe.von(60, 240, 10.0).copy(scanId = 20260101123000L)
+        MarkerEingabe.schreiben(preferences, mitScan)
+        MarkerEingabe.schreiben(preferences, MarkerEingabe.KEINE)
+        inOrder(preferences) {
+            verify(preferences).put(FuseLongKey.MealMarkerScanId, 20260101123000L)
+            // "Keine" loescht auch sie: ein Marker traegt nie die Kennung eines frueheren.
+            verify(preferences).put(FuseLongKey.MealMarkerScanId, 0L)
+        }
+        gespeichert(khG = 60, khMilliU = 6000, zeitMin = 240)
+        whenever(preferences.get(FuseLongKey.MealMarkerScanId)).thenReturn(20260101123000L)
+        assertEquals(mitScan, MarkerEingabe.lesen(preferences))
+    }
+
+    @Test
+    fun `ohne Eingabe gibt es keine Kennung, und eine negative zaehlt nicht`() {
+        whenever(preferences.get(FuseLongKey.MealMarkerScanId)).thenReturn(20260101123000L)
+        gespeichert(0, 0, 0)
+        assertSame(MarkerEingabe.KEINE, MarkerEingabe.lesen(preferences))
+        whenever(preferences.get(FuseLongKey.MealMarkerScanId)).thenReturn(-7L)
+        gespeichert(khG = 60, khMilliU = 6000, zeitMin = 240)
+        assertEquals(0L, MarkerEingabe.lesen(preferences).scanId)
+        // Eine negative Kennung wird auch nie geschrieben.
+        MarkerEingabe.schreiben(preferences, MarkerEingabe.von(60, 240, 10.0).copy(scanId = -7L))
+        inOrder(preferences) { verify(preferences).put(FuseLongKey.MealMarkerScanId, 0L) }
+    }
 }

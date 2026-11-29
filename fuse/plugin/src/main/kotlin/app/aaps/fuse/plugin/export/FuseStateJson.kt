@@ -1764,6 +1764,9 @@ object FuseStateJson {
                             put("markerCarbsInsulinU", fin(it.markerCarbsInsulinU))
                         }
                         if (it.markerAbsorptionMin > 0) put("markerAbsorptionMin", it.markerAbsorptionMin)
+                        // Mahlzeit aus Foto (Toni 29.11.2026): die Kennung des Scans im Viewer, aus dem die Eingabe
+                        // stammt - so finden Mahlzeit und Scan spaeter zueinander. Nur gesetzt.
+                        if (it.markerScanId > 0L) put("markerScanId", it.markerScanId)
                     }
                 }
                 .put("markerBoost", outcome.state?.markerBoost ?: JSONObject.NULL)

@@ -40,6 +40,10 @@ const val FUSE_MEAL_ABSORPTION_TAG = "fuse_meal_absorption"
 const val FUSE_MEAL_INPUT_LINE_TAG = "fuse_meal_input_line"
 const val FUSE_MEAL_BUTTON_TAG = "fuse_meal_button"
 
+/** Meal photo: the button that opens the photo estimate, and the line that names the meal it filled in. */
+const val FUSE_MEAL_PHOTO_TAG = "fuse_meal_photo"
+const val FUSE_MEAL_PHOTO_LINE_TAG = "fuse_meal_photo_line"
+
 /**
  * The question at the FUSE meal button (fork: FuseMarkerDialog) - ONE dialog for the button on the main screen
  * and the one in the FUSE tab. Two versions would be two safety levels for the same button.
@@ -67,11 +71,19 @@ fun FuseMealPromptDialog(
     onCancel: () -> Unit,
     /** "Snack"; `null` = not offered by the caller. */
     onSnack: (() -> Unit)? = null,
+    /** Meal photo: opens the photo estimate; `null` = it cannot be opened here, then there is no "Foto" button. */
+    onPhoto: (() -> Unit)? = null,
 ) {
     var chosen by remember { mutableStateOf(false) }
-    var carbsG by remember { mutableStateOf(0) }
-    var absorptionH by remember { mutableStateOf(0.0) }
     val input = facts.mealInput?.takeIf { facts.expectationOnlyMaxU != null }
+    // Meal photo (Toni 29.11.2026): a fresh result of the photo estimate fills the two fields - as a start value that
+    // can be changed like a typed one. A new result fills them again. FUSE has checked the values; the rows keep them
+    // inside their ranges once more.
+    val photo = facts.mealPhoto?.takeIf { input != null }
+    var carbsG by remember(photo) { mutableStateOf(photo?.carbsG?.coerceIn(0, input?.maxCarbsG ?: 0) ?: 0) }
+    var absorptionH by remember(photo) {
+        mutableStateOf((photo?.absorptionMin?.coerceIn(0, input?.maxAbsorptionMin ?: 0) ?: 0) / 60.0)
+    }
     val typed = if (input == null) FuseMealInput.NONE else FuseMealInput(carbsG, (absorptionH * 60.0).roundToInt())
     // What "Mahlzeit" books with the given values. `null` with a given value = FUSE cannot book it.
     val offer = remember(input, typed) {
@@ -117,6 +129,26 @@ fun FuseMealPromptDialog(
             ) {
                 Text(text)
                 if (input != null) {
+                    // Meal photo: the viewer app estimates the meal from photos and fills the two fields below.
+                    if (facts.mealPhotoOffered && onPhoto != null) OutlinedButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            onPhoto()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(FUSE_MEAL_PHOTO_TAG)
+                    ) {
+                        Text(stringResource(CoreUiStrings.fuse_meal_photo))
+                    }
+                    // It names what the photo was taken for, in the colour that stands out: the two numbers below
+                    // are not typed by hand, so the eye must land here first.
+                    if (photo != null) Text(
+                        text = stringResource(CoreUiStrings.fuse_meal_photo_from, photo.label.ifBlank { "?" }),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag(FUSE_MEAL_PHOTO_LINE_TAG)
+                    )
                     // The carbs as in the carbs dialog: a number field with -/+ and the same quick add buttons.
                     NumberInputRow(
                         labelRef = CoreUiStrings.fuse_meal_input_carbs,

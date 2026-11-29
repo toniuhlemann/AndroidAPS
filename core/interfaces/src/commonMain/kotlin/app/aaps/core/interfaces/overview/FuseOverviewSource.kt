@@ -176,7 +176,21 @@ interface FuseOverviewSource {
         val snackInitialU: Double? = null,
         /** Meal input at the button (Toni 25.11.2026); `null` = not offered, then the dialog shows no input fields. */
         val mealInput: MealInputOffer? = null,
+        /**
+         * Meal photo (Toni 29.11.2026): `true` = the option is switched on in FUSE, so the dialog offers "Foto" - when
+         * the viewer app is there to open. It needs [mealInput]: the photo fills its two fields.
+         */
+        val mealPhotoOffered: Boolean = false,
+        /** Meal photo: a fresh result of the photo estimate for the two fields; `null` = none. */
+        val mealPhoto: MealPhotoResult? = null,
     )
+
+    /**
+     * Meal photo (Toni 29.11.2026): what the photo estimate of the viewer app hands back for the meal dialog - the
+     * carbs [g], the absorption time [min] (0 = none), a short name and the id of the scan ("yyyyMMdd-HHmmss"). It only
+     * fills the fields of the dialog: FUSE checks it, and the press on "Mahlzeit" decides.
+     */
+    data class MealPhotoResult(val carbsG: Int, val absorptionMin: Int, val label: String, val scanId: String)
 
     /**
      * Meal input at the button (Toni 25.11.2026): the carbs of the meal [g] and its absorption time [min] can be given
@@ -341,6 +355,13 @@ interface FuseOverviewSource {
     /** `null` = ein Marker laeuft: der Druck fragt, ob er zurueckgenommen werden soll (Toni 27.11.2026: nur nach
      *  ausdruecklichem "Zuruecknehmen", dann vorgemerkt mit [fuseMarkerRuecknahmeVormerken]). */
     suspend fun fuseMarkerPrompt(now: Long): MarkerPromptFacts?
+
+    /**
+     * Meal photo (Toni 29.11.2026): the photo estimate answered with [result]; `null` = it was left without an answer.
+     * FUSE checks the result and keeps it for the next question of the meal button ([MarkerPromptFacts.mealPhoto]) -
+     * for a short time and for one press only. Nothing is dosed by this.
+     */
+    fun fuseMealPhotoResult(now: Long, result: MealPhotoResult?) {}
 
     /** Schaltet um. @return ob der Marker DANACH laeuft. */
     /**

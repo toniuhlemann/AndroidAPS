@@ -45,6 +45,8 @@ internal val fuseEinstellbareKeys: Set<String> = setOf(
     FuseIntKey.LivenessMealPowerMin.key,
     // HCL Stufe 2 (Toni 25.10.2026): Bolusrechner-Mahlzeiten - bei Mahlzeiten, Besondere Situationen.
     FuseBooleanKey.HclMealsEnabled.key,
+    // Mahlzeit aus Foto (Toni 29.11.2026) - bei Mahlzeiten, Besondere Situationen.
+    FuseBooleanKey.MealPhotoEnabled.key,
     // Die zentralen Profilwerte (CENTRAL-only, echte Defaults).
     FuseDoubleKey.CorrectionExposureLimitU.key,
     FuseDoubleKey.MealExposureLimitU.key,
@@ -225,6 +227,7 @@ object FuseSettingsReport {
                     zahl(FuseDoubleKey.EarlySupplySnackScale, "Skalierer bei Snack", ""),
                     zahl(FuseDoubleKey.EarlySupplyScaleAfterLow, "Skalierer bei Start im Tief", ""),
                     schalter(FuseBooleanKey.HclMealsEnabled, "Bolusrechner-Mahlzeiten (HCL)"),
+                    schalter(FuseBooleanKey.MealPhotoEnabled, "Mahlzeit aus Foto"),
                     schalter(FuseBooleanKey.OnsetChannelEnabled, "Frühe Reaktion (Onset)"),
                     zahl(FuseDoubleKey.OnsetEnvelopeU, "Onset höchstens je Episode", "U"),
                 ),

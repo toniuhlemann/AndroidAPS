@@ -841,8 +841,14 @@ class FusePlugin(
     ): Boolean {
         // MAHLZEIT-EINGABE: geprueft und mit dem IC des Profils zur Druckzeit gerechnet - VOR der Laufsperre, denn das
         // Profil gehoert nicht zu dem, was sie schuetzt. "Nur Marker" und "Snack" tragen keine Eingabe.
-        val eingabe = if (!nurErwartung || ohneVorschuss || snack) MarkerEingabe.KEINE
+        val ohneScan = if (!nurErwartung || ohneVorschuss || snack) MarkerEingabe.KEINE
         else MarkerEingabe.von(carbsG, absorptionMin, if (carbsG > 0) profilIc(now) else null)
+        // MAHLZEIT AUS FOTO (Toni 29.11.2026): ein Druck verbraucht das Ergebnis der Foto-Schaetzung - es gilt fuer genau
+        // eine Mahlzeit. Traegt der Druck eine Eingabe, gehoert die Kennung des Scans zu diesem Marker (nur Trail und
+        // Anzeige; gerechnet wird wie bei jeder Eingabe). Geprueft wird mit der Uhr von jetzt: [now] ist die Zeit des
+        // Dialogs.
+        val foto = mahlzeitFoto.verbrauchen(dateUtil.now())
+        val eingabe = if (foto != null && ohneScan != MarkerEingabe.KEINE) ohneScan.copy(scanId = foto.scanId) else ohneScan
         // KI-177: UNTER DER LAUFSPERRE. Der Druck aendert Episodenfelder des
         // Ledgers und schreibt ihn; ohne Sperre konnte er das mitten in einem
         // Zyklus tun, der denselben Adapter rechnet und speichert. Geschuetzt
@@ -1374,6 +1380,9 @@ override fun fuseMarkerArmed(now: Long): Boolean = mealMarkerActive(now)
         )
         return MarkerPrompt.required(armed = mealMarkerActive(now), facts = fakten)?.let {
             val angebote = markerAngebote()
+            // Mahlzeit aus Foto (Toni 29.11.2026): nur mit eingeschalteter Option und nur, wenn der Dialog die beiden
+            // Felder hat, die das Foto fuellt.
+            val fotoMoeglich = preferences.get(FuseBooleanKey.MealPhotoEnabled) && angebote.mitEingabe != null
             FuseOverviewSource.MarkerPromptFacts(
                 measuredLow = it.measuredLow,
                 foreignBolusU = it.foreignBolusU,
@@ -1383,6 +1392,8 @@ override fun fuseMarkerArmed(now: Long): Boolean = mealMarkerActive(now)
                 snackMaxU = angebote.snack?.budgetU,
                 snackInitialU = angebote.snack?.anfangU,
                 mealInput = angebote.mitEingabe,
+                mealPhotoOffered = fotoMoeglich,
+                mealPhoto = if (fotoMoeglich) mahlzeitFoto.frisch(now)?.ergebnis() else null,
             )
         }
     }
@@ -1484,6 +1495,22 @@ override fun fuseMarkerArmed(now: Long): Boolean = mealMarkerActive(now)
 
     /** HCL Teil 1 (Toni 25.10.2026): die Rechnungen aus dem Bolusrechner, s. [HclMahlzeiten]. */
     private val hclMahlzeiten by lazy { HclMahlzeiten(preferences) }
+
+    /** Mahlzeit aus Foto (Toni 29.11.2026): das Ergebnis der Foto-Schaetzung des Viewers, s. [MahlzeitFoto]. */
+    private val mahlzeitFoto by lazy { MahlzeitFoto(preferences) }
+
+    /**
+     * Mahlzeit aus Foto: der Viewer hat geantwortet. Angenommen wird ein Ergebnis nur bei eingeschalteter Option; es
+     * wird geprueft und fuer den naechsten Dialog festgehalten ([fuseMarkerPrompt]). Dosiert wird damit nichts - es
+     * zaehlt allein der Druck auf "Mahlzeit" mit den Werten, die dann in den Feldern stehen.
+     */
+    override fun fuseMealPhotoResult(now: Long, result: FuseOverviewSource.MealPhotoResult?) {
+        if (!preferences.get(FuseBooleanKey.MealPhotoEnabled)) return
+        val angenommen = mahlzeitFoto.aufnehmen(result, now)
+        if (result != null) aapsLogger.info(
+            LTag.APS, "FUSE Mahlzeit aus Foto: angenommen=$angenommen kh=${result.carbsG} zeit=${result.absorptionMin}",
+        )
+    }
 
     /**
      * HCL Teil 1: der Bolusrechner meldet eine Rechnung mit KH und der abgegebenen Menge. FUSE haelt sie fest (Trail,

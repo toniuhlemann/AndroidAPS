@@ -217,6 +217,12 @@ object FuseSettings {
             ),
             FuseBooleanKey.HclMealsEnabled,
             info(
+                "Mahlzeit aus Foto",
+                "Der Viewer schätzt KH und Absorptionszeit aus Fotos und füllt die beiden Felder des Mahlzeit-Dialogs vor. " +
+                    "Es zählt erst dein Druck auf „Mahlzeit“.",
+            ),
+            FuseBooleanKey.MealPhotoEnabled,
+            info(
                 "Früher Anstieg ohne laufende Mahlzeit-Versorgung",
                 "Frühe Reaktion auf einen gemessenen Anstieg, bevor er bestätigt ist. Ruht, solange die Mahlzeit-Versorgung " +
                     "gilt.",

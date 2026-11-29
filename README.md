@@ -199,6 +199,15 @@ and the same quick add buttons) and its absorption time in half hours. They are 
 - *Snack*, *Nur Marker* and bolus-calculator meals take no input. The account keeps the values of the press, also over
   a restart. The trail records them (`markerCarbsG`, `markerCarbsInsulinU`, `markerAbsorptionMin`, and in the account
   `curveStretch` and `byInput`).
+- **The two numbers can come from a photo (new on 29 November 2026, factory off).** With the switch *Mahlzeit aus Foto*
+  the dialog has a button *Foto*. It opens the photo estimate of the companion viewer app. The viewer takes the photos,
+  asks its model and compares with its own food library: products with their label values, weighed reference meals, and
+  dishes as the measure. The amount always comes from the photos. Back come the carbs, the absorption time, a short name
+  and the id of the scan - no photo. FUSE checks the values and puts them into the two fields. They can be changed, and
+  only the press on *Mahlzeit* announces the meal: the hand-over itself doses nothing. A result counts for 15 minutes
+  and for one press. The id of the scan stays with the marker and goes into the trail (`markerScanId`), so the viewer
+  can later compare the meal with its scan. The estimate is opened as an activity of the viewer package and answers
+  only to that call; FUSE has no entry point from outside for it.
 
 ### Bolus-calculator meals: the joint meal balance (new in November 2026)
 
@@ -544,6 +553,15 @@ AAPS-Bolusrechner rechnet ihn mit gesetztem COB-Häkchen als COB mit, wie jeden 
 die Notiz nicht. Wird die Mahlzeit binnen 15 Minuten nach dem Druck zurückgenommen, war es ein Versehen und der Eintrag
 fällt mit; später ist gegessen, und er bleibt. „Snack“, „Nur Marker“ und
 Mahlzeiten aus dem Bolusrechner nehmen keine Eingabe.
+
+**Die beiden Zahlen aus einem Foto (neu am 29.11.2026, ab Werk aus).** Mit dem Schalter „Mahlzeit aus Foto“ hat der
+Dialog den Knopf „Foto“. Er öffnet die Foto-Schätzung der Viewer-App: der Viewer macht die Fotos, fragt sein Modell und
+gleicht mit seiner Bibliothek ab (Produkte mit Etikettwerten, gewogene Referenzmahlzeiten, Geschirr als Maßstab) — die
+Menge kommt immer vom Foto. Zurück kommen KH-Menge, Absorptionszeit, ein kurzer Name und die Kennung des Scans, kein
+Foto. FUSE prüft die Werte und stellt sie in die beiden Felder; sie lassen sich ändern, und erst der Druck auf
+„Mahlzeit“ kündigt die Mahlzeit an — die Übergabe selbst dosiert nichts. Ein Ergebnis gilt 15 Minuten und für einen
+Druck. Die Kennung des Scans steht am Marker und im Trail (`markerScanId`), damit der Viewer die Mahlzeit später mit
+ihrem Scan vergleichen kann.
 
 **Mahlzeiten aus dem Bolusrechner (neu im November 2026).** Mit dem Schalter „Bolusrechner-Mahlzeiten anrechnen (HCL)“
 (ab Werk aus) ist ein Rechner-Bolus mit KH eine angekündigte Mahlzeit. Sie bekommt jetzt zusätzlich eine **gemeinsame

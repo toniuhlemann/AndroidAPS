@@ -848,6 +848,10 @@ enum class FuseLongKey(
      *  ([app.aaps.fuse.core.controller.EarlySupply.courseStretch],
      *  [app.aaps.fuse.core.controller.EarlySupply.mealWindowMin]). Lebt und stirbt mit [MealMarkerArmedTs]. */
     MealMarkerAbsorptionMin("fuse_meal_marker_absorption_min", 0, exportable = false),
+    /** EPISODENZUSTAND, kein Setting (Mahlzeit aus Foto, Toni 29.11.2026): die Kennung des Scans im Viewer, aus dem die
+     *  Eingabe dieses Markers stammt, als Zahl JJJJMMTTHHMMSS ([MahlzeitFoto.scanIdZahl]); 0 = keiner. Nur fuer Trail
+     *  und Anzeige - kein Zyklus rechnet damit. Lebt und stirbt mit [MealMarkerArmedTs] wie die Eingabe selbst. */
+    MealMarkerScanId("fuse_meal_marker_scan_id", 0, exportable = false),
     /** EPISODENZUSTAND, kein Setting (Toni 26.11.2026): die Kennung des KH-Eintrags, den der Druck "Mahlzeit" mit KH
      *  in die Datenbank geschrieben hat ([MahlzeitKhEintrag]); 0 = keiner. Jeder neue Marker setzt sie zurueck, damit
      *  eine Ruecknahme nie den Eintrag einer frueheren Mahlzeit trifft. */
@@ -1145,6 +1149,14 @@ enum class FuseBooleanKey(
      * aufgezeichnet (Teil 1), die Dosierung ist bitgleich.
      */
     HclMealsEnabled("fuse_hcl_meals_enabled", false, title = TextRef.AndroidRes(R.string.fuse_hcl_meals_title), summary = TextRef.AndroidRes(R.string.fuse_hcl_meals_summary)),
+
+    /**
+     * MAHLZEIT AUS FOTO (Toni 29.11.2026), Default AUS: der Mahlzeit-Dialog bietet "Foto" an - der Viewer schaetzt KH
+     * und Absorptionszeit aus Fotos und fuellt die beiden Felder des Dialogs vor ([MahlzeitFoto]). Aus: der Dialog ist
+     * wie bisher, und ein Ergebnis des Viewers wird nicht angenommen. Dosiert wird damit nie etwas: es zaehlt allein
+     * der Druck auf "Mahlzeit" mit den Werten, die dann in den Feldern stehen.
+     */
+    MealPhotoEnabled("fuse_meal_photo_enabled", false, title = TextRef.AndroidRes(R.string.fuse_meal_photo_title), summary = TextRef.AndroidRes(R.string.fuse_meal_photo_summary)),
 }
 
 /**
@@ -1254,6 +1266,13 @@ enum class FuseStringNonKey(
 
     /** HCL Teil 1 (Toni 25.10.2026): die Rechnungen aus dem Bolusrechner der letzten 24 h als JSON ([HclMahlzeiten]). */
     HclMeals("fuse_hcl_meals", "", exportable = false),
+
+    /**
+     * MAHLZEIT AUS FOTO (Toni 29.11.2026): das gepruefte Ergebnis der Foto-Schaetzung des Viewers als JSON, bis der
+     * Mahlzeit-Dialog es in seine Felder stellt ([MahlzeitFoto]) - hoechstens eine Viertelstunde, fuer einen Druck.
+     * Zustand, keine Einstellung: nicht in der Sicherung.
+     */
+    MealPhoto("fuse_meal_photo", "", exportable = false),
 
     /**
      * FUSE-CHIP AUF DEM HAUPTBILDSCHIRM (Toni 15.11.2026): die angehefteten Kacheln in der Reihenfolge des Anheftens,

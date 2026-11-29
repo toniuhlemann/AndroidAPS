@@ -17,6 +17,9 @@
     <string name="fuse_meal_confirm_no_prime_text">Nur Marker: kein Insulin beim Druck – FUSE reagiert erst, wenn der Zucker steigt.</string>
     <string name="fuse_meal_confirm_no_account">Das Erwartungskonto ist gerade nicht verfügbar (keine gültige Kurve, kein Profil oder Insulinmodell). Möglich ist nur „Nur Marker · 0 U“.</string>
     <string name="fuse_meal_confirm_low">Zucker ist TIEF.</string>
+    <!-- Meal photo (Toni 29.11.2026): the viewer app estimates the meal from photos and fills the two fields of the dialog. -->
+    <string name="fuse_meal_photo">Foto: KH und Zeit aus dem Viewer</string>
+    <string name="fuse_meal_photo_from" comment="%1$s=short name of the meal from the photo estimate. Example: Aus Foto: Nudeln mit Sosse - bitte pruefen">Aus Foto: %1$s – bitte prüfen</string>
     <string name="fuse_meal_confirm_foreign" comment="%1$.2f=manueller Bolus der letzten Stunde in Einheiten">Achtung: %1$.2f U manueller Bolus in der letzten Stunde. Das Konto rechnet ihn als vorhandenes Insulin an, das Budget bleibt — beides zusammen wirkt.</string>
     <string name="fuse_meal_confirm_episode" comment="%1$d=Minuten bis zum Ablauf">Evidenz-Fenster läuft in %1$d min ab — danach ohne Mahlzeiten-Kredit.</string>
     <!-- Meal input at the meal button (Toni 25.11.2026): carbs and absorption time, both optional, for "Mahlzeit" only. -->

@@ -57,6 +57,7 @@ import app.aaps.core.ui.compose.dialogs.OkCancelDialog
 import app.aaps.core.ui.compose.dialogs.ThreeButtonDialog
 import app.aaps.core.ui.compose.fuse.FuseMealPromptDialog
 import app.aaps.core.ui.compose.fuse.FuseMealWithdrawConfirmDialog
+import app.aaps.core.ui.compose.fuse.rememberFuseMealPhotoLauncher
 import app.aaps.core.ui.compose.navigation.NavigationRequest
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.core.ui.compose.stringResource
@@ -583,6 +584,9 @@ fun MainScreen(
 
     // Fork (FUSE): the question of the meal button on the toolbar - the same dialog as in the FUSE tab.
     val fuseMealPrompt by mainViewModel.fuseMealPrompt.collectAsStateWithLifecycle()
+    // Meal photo (Toni 29.11.2026): registered on the screen and not inside the dialog - the answer of the photo
+    // estimate then also arrives when this screen was created again while the viewer was in front.
+    val fuseMealPhoto = rememberFuseMealPhotoLauncher { result -> mainViewModel.onFuseMealPhoto(result) }
     fuseMealPrompt?.let { prompt ->
         FuseMealPromptDialog(
             facts = prompt.facts,
@@ -591,7 +595,8 @@ fun MainScreen(
             },
             onNoPrime = { mainViewModel.confirmFuseMeal(expectationOnly = false) },
             onCancel = { mainViewModel.cancelFuseMeal() },
-            onSnack = { mainViewModel.confirmFuseMeal(expectationOnly = true, snack = true) }
+            onSnack = { mainViewModel.confirmFuseMeal(expectationOnly = true, snack = true) },
+            onPhoto = fuseMealPhoto
         )
     }
     // Fork (FUSE): the question before a running meal is withdrawn - only "Zuruecknehmen" withdraws it (Toni 27.11.2026).

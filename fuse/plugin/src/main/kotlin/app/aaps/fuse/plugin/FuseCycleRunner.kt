@@ -2894,6 +2894,7 @@ class FuseCycleRunner(
                     markerCarbsG = markerEingabe.carbsG,
                     markerCarbsInsulinU = markerEingabe.eingabe.carbsInsulinU,
                     markerAbsorptionMin = markerEingabe.eingabe.absorptionMin,
+                    markerScanId = markerEingabe.scanId,
                     reboundSuppressedByMarker = reboundSuppressedByMarker,
                     reboundRearmAfterLow = reboundNachAnfangsphase?.name,
                     mealHalfTimeMin = mealHalfTimeMin,

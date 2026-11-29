@@ -38,6 +38,7 @@ import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.ui.compose.ComposablePluginContent
 import app.aaps.core.ui.compose.ToolbarConfig
 import app.aaps.core.ui.compose.fuse.FuseMealPromptDialog
+import app.aaps.core.ui.compose.fuse.rememberFuseMealPhotoLauncher
 import app.aaps.core.ui.compose.fuse.FuseMealWithdrawConfirmDialog
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.fuse.core.controller.MarkerRuecknahme
@@ -215,6 +216,19 @@ private fun FuseScreen(plugin: FusePlugin, dateUtil: DateUtil, rxBus: RxBus, onS
         }
     }
 
+    // Mahlzeit aus Foto (Toni 29.11.2026): der Viewer antwortet auf den Knopf "Foto". Das Ergebnis geht an das Plugin, und
+    // die Rueckfrage wird mit ihm neu gestellt - die Felder sind dann gefuellt. Hier und nicht im Dialog angemeldet,
+    // damit die Antwort auch ankommt, wenn der Schirm inzwischen neu aufgebaut wurde. Laeuft inzwischen ein Marker,
+    // schliesst die Rueckfrage: dieser Weg fragt nie nach einer Ruecknahme.
+    val foto = rememberFuseMealPhotoLauncher { ergebnis ->
+        scope.launch {
+            val now = dateUtil.now()
+            plugin.fuseMealPhotoResult(now, ergebnis)
+            val offen = rueckfrage
+            if (offen == null && ergebnis == null) return@launch
+            rueckfrage = plugin.fuseMarkerPrompt(now)?.let { it to (offen?.second ?: plugin.markerEreignisKennung()) }
+        }
+    }
     rueckfrage?.let { (fakten, ereignis) ->
         // Derselbe Dialog wie am Knopf auf dem Hauptbildschirm (core:ui) - zwei Fassungen waeren zwei Sicherheitsniveaus.
         FuseMealPromptDialog(
@@ -244,6 +258,7 @@ private fun FuseScreen(plugin: FusePlugin, dateUtil: DateUtil, rxBus: RxBus, onS
                     aktualisierung++
                 }
             },
+            onPhoto = foto,
         )
     }
     ruecknahmeFrage?.let { ereignis ->

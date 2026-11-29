@@ -98,6 +98,9 @@ class FuseSchluesselRueckwegTest {
         // HCL Stufe 2 (Toni 25.10.2026): ab Werk AUS - aus setzt der Bolusrechner keinen Marker, und ohne HCL-Marker
         // rechnet der Runner bitgleich wie vorher (keine Mahlzeitbahn fuer den Guard).
         FuseBooleanKey.HclMealsEnabled.key to false,
+        // Mahlzeit aus Foto (Toni 29.11.2026): ab Werk AUS - aus bietet der Dialog kein "Foto" an und nimmt kein Ergebnis
+        // des Viewers an; Dialog und Buchung sind wie vorher. Kein Zyklus liest den Schalter.
+        FuseBooleanKey.MealPhotoEnabled.key to false,
         // Toni 03.11.2026: 0 = keine BG-Grenze - der Hoch-Ausgang des Zero-Latch greift nur bei gesetzter Grenze
         // (FuseCycleRunner, hochAusgang).
         FuseDoubleKey.ZeroLatchMaxBgMgdl.key to 0.0,
@@ -136,6 +139,11 @@ class FuseSchluesselRueckwegTest {
         FuseLongKey.MealMarkerCarbsEntryId.key,
         FuseLongKey.MealMarkerCarbsInsulinMilliU.key,
         FuseLongKey.MealMarkerAbsorptionMin.key,
+        // Mahlzeit aus Foto (Toni 29.11.2026): die Kennung des Scans am Marker - nur Trail und Anzeige, stirbt mit dem
+        // Marker - und das Ergebnis der Foto-Schaetzung, bis der Dialog es in seine Felder stellt (hoechstens eine
+        // Viertelstunde). Fehlt beides, ist das der Normalfall: keine Kennung, kein Ergebnis.
+        FuseLongKey.MealMarkerScanId.key,
+        FuseStringNonKey.MealPhoto.key,
     )
 
     @Test

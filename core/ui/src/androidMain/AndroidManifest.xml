@@ -4,4 +4,9 @@
     <attribution
         android:label="@string/audio_playback_attribution"
         android:tag="aapsAudio" />
+
+    <!-- Meal photo (Toni 29.11.2026): the FUSE meal dialog opens the photo estimate of the viewer app by its package. -->
+    <queries>
+        <package android:name="de.toniuhlemann.iobactionnativeviewer" />
+    </queries>
 </manifest>
