@@ -708,8 +708,14 @@ object ExpectationAccount {
             val nachschlag = min(deckel, max(s.topUpU, ueberschuss))
             if (nachschlag != s.topUpU) s = s.copy(topUpU = nachschlag)
         }
+        // MAHLZEIT-EINGABE, CONFIRMATION (Codex 30.11.2026, K1): an account from a meal input measures the observation
+        // against the ANNOUNCED meal (scale times curve), like the top-up above and the meal balance - not against the
+        // curve alone. Before, the scale counted twice: with a scale over 1 the meal was fully confirmed when it showed
+        // only 1/scale of the expected part, with a scale under 1 never fully. Now the same meal is confirmed the same,
+        // however it is split into curve and scale. Without an input nothing changes.
+        val beobachtetU = if (s.byInput && s.phi0 > EPS_U) s.disturbanceU / s.phi0 else s.disturbanceU
         val scaleEff = if (curve == null) 0.0
-        else EarlySupply.effectiveScale(s.phi0, inputs.ageMin, s.disturbanceU, s.disturbanceValid, curve)
+        else EarlySupply.effectiveScale(s.phi0, inputs.ageMin, beobachtetU, s.disturbanceValid, curve)
         val e = inputs.early
         val anfang = !s.initialDone
         // Schritt 2 (Toni): die beobachtete Fortsetzung zaehlt nur fuer weitere Portionen. Toni 22.10.: nach einem Tief
@@ -762,9 +768,10 @@ object ExpectationAccount {
                 guardScale = if (curve == null || expired || s.earlyLowLocked) 0.0
                 // KANDIDAT W (Pruefstand): bis zur gebuchten Skalierung nur in der Wendephase. MAHLZEIT-EINGABE: ein
                 // Konto aus einer Eingabe rechnet den bestaetigten Teil in der gebuchten Hoehe an - die Hoehe ist dort
-                // die Mahlzeit selbst (KH / IC), nicht ein frei gewaehlter Skalierer.
+                // die Mahlzeit selbst (KH / IC), nicht ein frei gewaehlter Skalierer. Confirmed is the part of the
+                // announced meal that the observation shows (K1, the same measure as for the demand).
                 else if (wende?.active == true || s.byInput)
-                    EarlySupply.confirmedGuardScaleToBooked(s.phi0, inputs.ageMin, s.disturbanceU, s.disturbanceValid, curve)
+                    EarlySupply.confirmedGuardScaleToBooked(s.phi0, inputs.ageMin, beobachtetU, s.disturbanceValid, curve)
                 else EarlySupply.confirmedGuardScale(s.phi0, inputs.ageMin, s.disturbanceU, s.disturbanceValid, curve),
                 continuationUPerMin = if (expired || curve == null || e == null) 0.0
                 else fortsetzung?.rateUPerMin?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0,

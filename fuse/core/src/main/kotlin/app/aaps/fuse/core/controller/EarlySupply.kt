@@ -520,6 +520,9 @@ object EarlySupply {
      * (Toni 25.11.2026) - dort ist die gebuchte Hoehe die angesagte Mahlzeit, kein frei gewaehlter Skalierer. Sonst gilt
      * [confirmedGuardScale]. Nie weniger als sie. Dieselben Bedingungen: vor [ADAPT_FROM_MIN] und ohne gueltige
      * Beobachtung nichts.
+     *
+     * [observedU] is in units of the curve. For an account from a meal input the caller passes the observation divided
+     * by [scale], so that it is measured against the announced meal (K1, Codex 30.11.2026).
      */
     fun confirmedGuardScaleToBooked(
         scale: Double, ageMin: Double, observedU: Double, observedValid: Boolean, curve: ExpectationAccount.Curve,
@@ -742,6 +745,9 @@ object EarlySupply {
      * ANPASSUNG an die beobachtete Mahlzeit: bis [ADAPT_FROM_MIN] der eingestellte Skalierer; danach hoechstens er,
      * verkleinert im Verhaeltnis beobachtet/erwartet. Groesser als erwartet erhoeht NICHT (das deckt der gemessene
      * Anteil). Eine ungueltige Beobachtung aendert nichts - die Ruecknahme bei +30 bleibt eigens zustaendig.
+     *
+     * [observedU] is in units of the curve. For an account from a meal input the caller passes the observation divided
+     * by [scale], so that it is measured against the announced meal (K1, Codex 30.11.2026).
      */
     fun effectiveScale(scale: Double, ageMin: Double, observedU: Double, observedValid: Boolean, curve: ExpectationAccount.Curve): Double {
         if (ageMin < ADAPT_FROM_MIN || !observedValid || !observedU.isFinite()) return scale

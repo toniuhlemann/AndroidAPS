@@ -2982,6 +2982,12 @@ class ErwartungskontoRigTest : TestBaseWithProfile() {
             listOf(MahlzeitTeil(2.6, t95Min = 100.0), MahlzeitTeil(3.0, beginnMin = 120.0, t95Min = 120.0)), null,
         ),
         "frueh" to ReboundProbe("frueh", KREIS_KH_MILLI_U, 210L, listOf(MahlzeitTeil(kreisMenge, beginnMin = 45.0, t95Min = 180.0)), rettungKlein),
+        // K1 (Codex 30.11.2026): the account is used up only when the meal shows. "frueh" without counter-carbs: an early
+        // low, then the meal comes late. Without counter-carbs the observation does not grow past the meal, so no top-up
+        // opens new room, and the account is empty after the low.
+        "fruehLeer" to ReboundProbe(
+            "fruehLeer", KREIS_KH_MILLI_U, 210L, listOf(MahlzeitTeil(kreisMenge, beginnMin = 45.0, t95Min = 180.0)), null,
+        ),
         // Lang angesagt (Halbzeit spaet), schnell und kleiner gekommen: das Konto ist frueh leer.
         "kontoLeer" to ReboundProbe("kontoLeer", KREIS_KH_MILLI_U, 300L, listOf(MahlzeitTeil(3.4, t95Min = 90.0)), rettungKlein),
     )
@@ -3077,10 +3083,14 @@ class ErwartungskontoRigTest : TestBaseWithProfile() {
      * K2 GEZIELT (Codex 27.11.2026): ein Tief in der Anfangsphase bei leerem Konto macht den Rebound wieder scharf
      * (ACCOUNT_EMPTY), sperrt den Nachschlag aber nicht - weder im Rebound-Fenster noch danach. Mit der Standardschwelle
      * "Mahlzeit steigt ab", damit das Konto in dieser Probe frueh leer wird.
+     *
+     * K1 (Codex 30.11.2026): in the probe "frueh" the account was empty only because the confirmation counted the scale
+     * twice. With the confirmation against the announced meal the counter-carbs open a top-up before the account is used
+     * up, so this test uses "fruehLeer" (the same meal without counter-carbs).
      */
     @Test
     fun `Kandidat - K2 sperrt nach fruehem Tief bei leerem Konto nicht`(@TempDir dir: File) = runBlocking<Unit> {
-        val (_, kandidat) = kandidatVergleich(dir, kandidatProben.getValue("frueh"), steigtAbMgdl = null)
+        val (_, kandidat) = kandidatVergleich(dir, kandidatProben.getValue("fruehLeer"), steigtAbMgdl = null)
         assertTrue(kandidat.zyklen.any { it.o.state?.reboundRearmAfterLow == MealReboundPhase.Reason.ACCOUNT_EMPTY.name }) {
             "Probe zeigt nichts: kein leeres Konto nach fruehem Tief"
         }
