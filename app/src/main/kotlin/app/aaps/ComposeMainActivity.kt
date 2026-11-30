@@ -88,6 +88,7 @@ import app.aaps.core.objects.crypto.CryptoUtil
 import app.aaps.core.ui.compose.FallbackViewModelFactory
 import app.aaps.core.ui.compose.MetroAppCompatActivity
 import app.aaps.core.ui.compose.MetroViewModelFactoryOwner
+import app.aaps.core.ui.compose.fuse.FuseMealFromViewer
 import app.aaps.core.ui.compose.navigation.NavigationRequest
 import app.aaps.core.ui.compose.pump.PumpCommunicationStatus
 import app.aaps.core.utils.isRunningRealPumpTest
@@ -618,6 +619,9 @@ class ComposeMainActivity : MetroAppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (!config.appInitialized) return
+        // Meal from the viewer (Toni 30.11.2026): the meal dialog belongs to the main screen. Go back to it, also from
+        // another screen, so the dialog can open with the estimate (see FuseMealFromViewer).
+        if (FuseMealFromViewer.pending.value != null) navController?.popBackStack(AppRoute.Main.route, inclusive = false)
         refreshOnResume()
     }
 

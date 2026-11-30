@@ -212,7 +212,13 @@ and the same quick add buttons) and its absorption time in half hours. They are 
   only the press on *Mahlzeit* announces the meal: the hand-over itself doses nothing. A result counts for 15 minutes
   and for one press. The id of the scan stays with the marker and goes into the trail (`markerScanId`), so the viewer
   can later compare the meal with its scan. The estimate is opened as an activity of the viewer package and answers
-  only to that call; FUSE has no entry point from outside for it.
+  only to that call.
+- **The other way round: from the viewer into the dialog (new on 30 November 2026).** A meal estimated in the viewer
+  on its own has a button there that opens AAPS with the meal dialog, the two fields filled. The viewer starts a small
+  entry of FUSE for a result; Android names the calling app only to such a start, and FUSE takes values from the
+  viewer package only - the same trust as the button *Foto*. The same switch *Mahlzeit aus Foto*, the same checks and
+  the same 15 minutes apply, and again only the press on *Mahlzeit* announces the meal. When the dialog cannot open
+  (a meal is running, the switch is off), a line on the main screen says why.
 
 ### Bolus-calculator meals: the joint meal balance (new in November 2026)
 
@@ -569,6 +575,13 @@ Foto. FUSE prüft die Werte und stellt sie in die beiden Felder; sie lassen sich
 „Mahlzeit“ kündigt die Mahlzeit an — die Übergabe selbst dosiert nichts. Ein Ergebnis gilt 15 Minuten und für einen
 Druck. Die Kennung des Scans steht am Marker und im Trail (`markerScanId`), damit der Viewer die Mahlzeit später mit
 ihrem Scan vergleichen kann.
+
+**Auch umgekehrt: vom Viewer in den Dialog (neu am 30.11.2026).** Eine im Viewer selbst geschätzte Mahlzeit hat dort
+einen Knopf, der AAPS mit dem Mahlzeit-Dialog öffnet, die beiden Felder ausgefüllt. Der Viewer startet dafür einen
+kleinen Einstieg von FUSE „mit Ergebnis“ — nur dann nennt Android die aufrufende App —, und FUSE nimmt Werte nur vom
+Paket des Viewers an, wie beim Knopf „Foto“. Es gelten derselbe Schalter „Mahlzeit aus Foto“, dieselben Prüfungen und
+dieselben 15 Minuten; auch hier kündigt erst der Druck auf „Mahlzeit“ die Mahlzeit an. Kann der Dialog nicht öffnen
+(eine Mahlzeit läuft, der Schalter ist aus), sagt eine Zeile auf dem Hauptbildschirm, warum.
 
 **Mahlzeiten aus dem Bolusrechner (neu im November 2026).** Mit dem Schalter „Bolusrechner-Mahlzeiten anrechnen (HCL)“
 (ab Werk aus) ist ein Rechner-Bolus mit KH eine angekündigte Mahlzeit. Sie bekommt jetzt zusätzlich eine **gemeinsame

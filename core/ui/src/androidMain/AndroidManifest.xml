@@ -9,4 +9,15 @@
     <queries>
         <package android:name="de.toniuhlemann.iobactionnativeviewer" />
     </queries>
+
+    <application>
+        <!-- Meal from the viewer (Toni 30.11.2026): the viewer opens the FUSE meal dialog with its own estimate. Exported
+             for the viewer only: the activity takes nothing unless it was started for a result by the viewer package.
+             It has no screen of its own. -->
+        <activity
+            android:name="app.aaps.core.ui.compose.fuse.FuseMealFromViewerActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
 </manifest>

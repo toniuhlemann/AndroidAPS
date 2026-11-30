@@ -20,6 +20,10 @@
     <!-- Meal photo (Toni 29.11.2026): the viewer app estimates the meal from photos and fills the two fields of the dialog. -->
     <string name="fuse_meal_photo">Foto: KH und Zeit aus dem Viewer</string>
     <string name="fuse_meal_photo_from" comment="%1$s=short name of the meal from the photo estimate. Example: Aus Foto: Nudeln mit Sosse - bitte pruefen">Aus Foto: %1$s – bitte prüfen</string>
+    <!-- Meal from the viewer (Toni 30.11.2026): the viewer opened AAPS with its estimate, but the meal dialog cannot take it. -->
+    <string name="fuse_meal_viewer_no_fuse">Mahlzeit aus dem Viewer: FUSE ist nicht der aktive Algorithmus – kein Mahlzeit-Dialog.</string>
+    <string name="fuse_meal_viewer_running">Mahlzeit aus dem Viewer: es läuft schon eine Mahlzeit – kein neuer Dialog.</string>
+    <string name="fuse_meal_viewer_not_taken">Mahlzeit aus dem Viewer nicht übernommen: „Mahlzeit aus Foto“ ist aus, die Werte gelten nicht, oder der Dialog kann gerade keine KH annehmen.</string>
     <string name="fuse_meal_confirm_foreign" comment="%1$.2f=manueller Bolus der letzten Stunde in Einheiten">Achtung: %1$.2f U manueller Bolus in der letzten Stunde. Das Konto rechnet ihn als vorhandenes Insulin an, das Budget bleibt — beides zusammen wirkt.</string>
     <string name="fuse_meal_confirm_episode" comment="%1$d=Minuten bis zum Ablauf">Evidenz-Fenster läuft in %1$d min ab — danach ohne Mahlzeiten-Kredit.</string>
     <!-- Meal input at the meal button (Toni 25.11.2026): carbs and absorption time, both optional, for "Mahlzeit" only. -->

@@ -29,6 +29,15 @@ internal object FuseMealPhotoContract {
     const val EXTRA_SCAN_ID = "scan_id"
     const val CONTRACT = 1
 
+    /**
+     * Meal from the viewer (Toni 30.11.2026): the action of the second way, where the viewer starts FUSE
+     * ([FuseMealFromViewerActivity]) with the same extras. When FUSE refuses, [EXTRA_REASON] says why.
+     */
+    const val FROM_VIEWER_ACTION = "app.aaps.fuse.action.MEAL_FROM_VIEWER"
+    const val EXTRA_REASON = "reason"
+    const val REASON_REFUSED = "refused"
+    const val REASON_NO_MAIN = "no_main"
+
     fun intent(): Intent = Intent(ACTION).setComponent(ComponentName(VIEWER_PACKAGE, VIEWER_ACTIVITY))
 
     /** Whether the viewer with this activity is installed. */
@@ -48,6 +57,16 @@ internal object FuseMealPhotoContract {
             label = data.getStringExtra(EXTRA_LABEL).orEmpty(),
             scanId = data.getStringExtra(EXTRA_SCAN_ID).orEmpty(),
         )
+    }
+
+    /**
+     * Reads a meal the viewer sends on its own ([FuseMealFromViewerActivity]). `null` = refused: the caller is not the
+     * viewer, or it is not known (a plain start, not for a result), another action, another contract, or a value is
+     * missing. The ranges are checked in FUSE, as for the answer to the button "Foto".
+     */
+    fun fromViewer(callingPackage: String?, data: Intent?): FuseOverviewSource.MealPhotoResult? {
+        if (callingPackage != VIEWER_PACKAGE || data?.action != FROM_VIEWER_ACTION) return null
+        return parse(Activity.RESULT_OK, data)
     }
 }
 

@@ -71,6 +71,7 @@ import app.aaps.core.objects.wizard.QuickWizardEntry
 import app.aaps.core.objects.wizard.QuickWizardMode
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.clientcontrol.failText
+import app.aaps.core.ui.compose.fuse.FuseMealFromViewer
 import app.aaps.core.ui.compose.icons.IcAutomation
 import app.aaps.core.ui.compose.icons.IcBolus
 import app.aaps.core.ui.compose.icons.IcCarbs
@@ -1125,6 +1126,38 @@ class MainViewModel(
             if (open == null && photo == null) return@launch
             val facts = source.fuseMarkerPrompt(now)
             _fuseMealPrompt.value = facts?.let { FuseMealPrompt(it, open?.eventId ?: source.fuseMarkerEreignis(), now) }
+        }
+    }
+
+    private val _fuseMealFromViewerNotice = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    /** One line for the snackbar: a meal from the viewer could not open the dialog, and why. */
+    val fuseMealFromViewerNotice: SharedFlow<String> = _fuseMealFromViewerNotice.asSharedFlow()
+
+    /**
+     * Meal from the viewer (Toni 30.11.2026): the viewer opened AAPS with a meal it estimated on its own
+     * ([FuseMealFromViewer]). It goes the same way as the answer to the button "Foto": FUSE checks and keeps the
+     * result, and the question opens with it in its two fields - the press on "Mahlzeit" decides. An open question
+     * keeps its event id, because it belongs to its press. When the dialog cannot take the meal, a line says why:
+     * FUSE is not the APS, a meal is already running (a press would ask to withdraw it), or FUSE did not take the
+     * values (option "Mahlzeit aus Foto" off, values out of range, or no carbs field in the dialog now).
+     */
+    fun takeFuseMealFromViewer() {
+        val photo = FuseMealFromViewer.take(dateUtil.now()) ?: return
+        val source = fuseSource()
+        if (source == null) {
+            _fuseMealFromViewerNotice.tryEmit(rh.gs(CoreUiStrings.fuse_meal_viewer_no_fuse))
+            return
+        }
+        viewModelScope.launch {
+            val now = dateUtil.now()
+            source.fuseMealPhotoResult(now, photo)
+            val question = source.fuseMarkerPrompt(now)
+            when {
+                question == null -> _fuseMealFromViewerNotice.tryEmit(rh.gs(CoreUiStrings.fuse_meal_viewer_running))
+                question.mealPhoto?.scanId != photo.scanId -> _fuseMealFromViewerNotice.tryEmit(rh.gs(CoreUiStrings.fuse_meal_viewer_not_taken))
+                else -> _fuseMealPrompt.value = FuseMealPrompt(question, _fuseMealPrompt.value?.eventId ?: source.fuseMarkerEreignis(), now)
+            }
         }
     }
 

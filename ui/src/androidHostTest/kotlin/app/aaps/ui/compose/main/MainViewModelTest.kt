@@ -8,6 +8,7 @@ import app.aaps.core.data.model.SceneEndAction
 import app.aaps.core.interfaces.alerts.EatReminder
 import app.aaps.core.interfaces.alerts.EatReminderAction
 import app.aaps.core.interfaces.alerts.EatReminderState
+import app.aaps.core.interfaces.aps.APS
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.automation.Automation
 import app.aaps.core.interfaces.bolus.BatchExecutor
@@ -22,6 +23,7 @@ import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.UserEntryLogger
+import app.aaps.core.interfaces.overview.FuseOverviewSource
 import app.aaps.core.interfaces.overview.graph.OverviewDataCache
 import app.aaps.core.interfaces.overview.graph.ProfileDisplayData
 import app.aaps.core.interfaces.overview.graph.RunningModeDisplayData
@@ -51,6 +53,8 @@ import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.keys.interfaces.VisibilityContext
 import app.aaps.core.objects.wizard.QuickWizard
+import app.aaps.core.ui.CoreUiStrings
+import app.aaps.core.ui.compose.fuse.FuseMealFromViewer
 import app.aaps.ui.compose.quickLaunch.QuickLaunchAction
 import app.aaps.ui.compose.quickLaunch.QuickLaunchResolver
 import app.aaps.ui.compose.quickLaunch.QuickLaunchSerializer
@@ -78,6 +82,7 @@ import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
@@ -398,5 +403,91 @@ internal class MainViewModelTest {
         val sent = argumentCaptor<Event>()
         verify(rxBus, times(2)).send(sent.capture())
         assertThat((sent.lastValue as EventShowDialog.Ok).message).isEqualTo("The pump cannot take it")
+    }
+
+    // ---- Fork (FUSE): a meal from the viewer (Toni 30.11.2026) ------------------------------------------------------
+
+    private val viewerMeal = FuseOverviewSource.MealPhotoResult(52, 120, "Nudeln mit Sosse", "20260101-080000")
+
+    /** FUSE as the active APS, asking with [question] when the meal button would be pressed now. */
+    private suspend fun fuseAsking(question: FuseOverviewSource.MarkerPromptFacts?): FuseOverviewSource {
+        val fuse = mock<APS>(extraInterfaces = arrayOf(FuseOverviewSource::class))
+        whenever(activePlugin.activeAPS).thenReturn(fuse)
+        val source = fuse as FuseOverviewSource
+        whenever(source.fuseMarkerEreignis()).thenReturn("press-1")
+        whenever(source.fuseMarkerPrompt(any())).thenReturn(question)
+        return source
+    }
+
+    @AfterEach
+    fun dropMealFromViewer() {
+        FuseMealFromViewer.take(Long.MAX_VALUE)
+    }
+
+    @Test
+    fun `a meal from the viewer opens the meal question with its values`() = runTest {
+        whenever(dateUtil.now()).thenReturn(10_000L)
+        val source = fuseAsking(FuseOverviewSource.MarkerPromptFacts(measuredLow = false, mealPhoto = viewerMeal))
+        FuseMealFromViewer.offer(viewerMeal, 9_000L)
+
+        sut.takeFuseMealFromViewer()
+        advanceUntilIdle()
+
+        // FUSE checks and keeps the result, as for the answer to the button "Foto"; the question shows it
+        verify(source).fuseMealPhotoResult(10_000L, viewerMeal)
+        val prompt = sut.fuseMealPrompt.value
+        assertThat(prompt?.facts?.mealPhoto).isEqualTo(viewerMeal)
+        assertThat(prompt?.eventId).isEqualTo("press-1")
+        assertThat(prompt?.pressedAt).isEqualTo(10_000L)
+        // taken once
+        assertThat(FuseMealFromViewer.pending.value).isNull()
+    }
+
+    @Test
+    fun `a meal from the viewer that cannot open the question says why`() = runTest {
+        whenever(dateUtil.now()).thenReturn(10_000L)
+        whenever(rh.gs(CoreUiStrings.fuse_meal_viewer_running)).thenReturn("running")
+        whenever(rh.gs(CoreUiStrings.fuse_meal_viewer_not_taken)).thenReturn("not taken")
+        whenever(rh.gs(CoreUiStrings.fuse_meal_viewer_no_fuse)).thenReturn("no fuse")
+        val notices = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { sut.fuseMealFromViewerNotice.collect { notices += it } }
+
+        // FUSE is not the APS
+        FuseMealFromViewer.offer(viewerMeal, 9_000L)
+        sut.takeFuseMealFromViewer()
+        advanceUntilIdle()
+        // a meal is running: FUSE asks nothing, a press would ask to withdraw it
+        fuseAsking(null)
+        FuseMealFromViewer.offer(viewerMeal, 9_000L)
+        sut.takeFuseMealFromViewer()
+        advanceUntilIdle()
+        // FUSE did not take the values: the question would show no photo values
+        fuseAsking(FuseOverviewSource.MarkerPromptFacts(measuredLow = false))
+        FuseMealFromViewer.offer(viewerMeal, 9_000L)
+        sut.takeFuseMealFromViewer()
+        advanceUntilIdle()
+        // ... or values of another scan
+        fuseAsking(FuseOverviewSource.MarkerPromptFacts(measuredLow = false, mealPhoto = viewerMeal.copy(scanId = "20260101-070000")))
+        FuseMealFromViewer.offer(viewerMeal, 9_000L)
+        sut.takeFuseMealFromViewer()
+        advanceUntilIdle()
+
+        assertThat(notices).containsExactly("no fuse", "running", "not taken", "not taken").inOrder()
+        assertThat(sut.fuseMealPrompt.value).isNull()
+    }
+
+    @Test
+    fun `nothing waiting or a meal from the viewer that is too old changes nothing`() = runTest {
+        whenever(dateUtil.now()).thenReturn(10_000L + FuseMealFromViewer.MAX_AGE_MS + 1L)
+        val source = fuseAsking(FuseOverviewSource.MarkerPromptFacts(measuredLow = false, mealPhoto = viewerMeal))
+
+        sut.takeFuseMealFromViewer()
+        FuseMealFromViewer.offer(viewerMeal, 10_000L)
+        sut.takeFuseMealFromViewer()
+        advanceUntilIdle()
+
+        verify(source, never()).fuseMealPhotoResult(any(), anyOrNull())
+        assertThat(sut.fuseMealPrompt.value).isNull()
+        assertThat(FuseMealFromViewer.pending.value).isNull()
     }
 }

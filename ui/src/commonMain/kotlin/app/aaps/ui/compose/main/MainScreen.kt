@@ -55,6 +55,7 @@ import app.aaps.core.ui.compose.LocalDateUtil
 import app.aaps.core.ui.compose.LocalSnackbarHostState
 import app.aaps.core.ui.compose.dialogs.OkCancelDialog
 import app.aaps.core.ui.compose.dialogs.ThreeButtonDialog
+import app.aaps.core.ui.compose.fuse.FuseMealFromViewer
 import app.aaps.core.ui.compose.fuse.FuseMealPromptDialog
 import app.aaps.core.ui.compose.fuse.FuseMealWithdrawConfirmDialog
 import app.aaps.core.ui.compose.fuse.rememberFuseMealPhotoLauncher
@@ -623,6 +624,15 @@ fun MainScreen(
                 snackbarHostState.showSnackbar(if (undone) withdrawal.undoneText else withdrawal.tooLateText)
             }
         }
+    }
+    // Fork (FUSE): a meal from the viewer (Toni 30.11.2026) - the viewer opened AAPS with its own estimate. The dialog
+    // opens with it; when it cannot, the snackbar says why. The line is listened to first: it has no replay, and the
+    // meal may already wait when this screen starts.
+    LaunchedEffect(mainViewModel) {
+        mainViewModel.fuseMealFromViewerNotice.collect { snackbarHostState.showSnackbar(it) }
+    }
+    LaunchedEffect(mainViewModel) {
+        FuseMealFromViewer.pending.collect { if (it != null) mainViewModel.takeFuseMealFromViewer() }
     }
 
     // Maintenance dialogs (sheets, confirmations, export chain)
