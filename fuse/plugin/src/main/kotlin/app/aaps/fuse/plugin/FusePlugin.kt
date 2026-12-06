@@ -2043,6 +2043,9 @@ override fun fuseMarkerArmed(now: Long): Boolean = mealMarkerActive(now)
                 smbU = rt.units,
                 tbrChanged = outcome?.tbrChanged,
             ),
+            // F01: from the runner, which knows the running TBR and the profile basal. Without an outcome it is
+            // `null` - then only a zero TBR may go out on a withholding path.
+            tbrRaisesDelivery = outcome?.tbrRaisesDelivery,
             events = {
                 // ZUERST die Vorgaengerzeile entlasten (s. NotSentProof): auch
                 // ein Abbruchzyklus ohne eigenen Vorschlag muss das koennen,
@@ -2186,6 +2189,9 @@ override fun fuseMarkerArmed(now: Long): Boolean = mealMarkerActive(now)
         val publishRt = publication.rt
         if (!publication.allowed && rt.units != null)
             aapsLogger.error(LTag.APS, "FUSE SMB stripped from published RT: ${publication.reason}")
+        // F01: the gate withheld a TBR that would have raised the basal delivery.
+        if (rt.rate != null && publishRt.rate == null)
+            aapsLogger.error(LTag.APS, "FUSE TBR raise withheld from published RT: rate=${rt.rate} duration=${rt.duration} (${publication.reason})")
 
         // DIE RESERVIERUNG AUFLOESEN (11.08.). Der Runner hat die Episodenbudgets
         // gegen das PUMPEN-Gate belastet, bevor dieses hier gelaufen ist. Erst

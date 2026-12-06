@@ -18,6 +18,13 @@ import java.io.File
  * ist die konservative Richtung und darf nicht mit verloren gehen. Der Grund
  * wird an reason angehaengt, damit Trail und Nightscout den Eingriff tragen.
  *
+ * F01 (Codex review 01.12.2026): the TBR fields stay - EXCEPT a TBR that means more insulin than sending no TBR
+ * (`TbrActuation.raisesDelivery`: rate AND duration against the running TBR and the profile basal of each minute).
+ * When the ledger is not durable, a ledger step threw, or the ledger holds, such a TBR is withheld, with or without
+ * SMB. Before, a raised TBR (for example from the slow channel) left the gate on every one of these paths, and without
+ * SMB the gate did not even look at the failed persist. A TBR that never means more insulin still goes out unchanged:
+ * a real lowering, the end of a raised TBR, a zero TBR that does not cut a longer running zero short.
+ *
  * Eigene Datei statt Inline-Code in FusePlugin.invoke, damit das Gating ohne
  * Android gegen einen echten Store (unbeschreibbares Verzeichnis) pruefbar
  * ist - der Store-Test allein beweist nur `false`, nicht die gesperrte
@@ -54,6 +61,12 @@ object LedgerPublicationGate {
      * Vertrag, den niemand nachprueft, ist eine Behauptung.
      */
     const val REASON_PROPOSAL_MISSING = "LEDGER_PROPOSAL_MISSING"
+
+    /**
+     * F01: a TBR that raises the basal delivery was withheld, because the ledger is not durable, a ledger step threw,
+     * or the ledger holds. The cause follows after a colon.
+     */
+    const val REASON_TBR_RAISE_WITHHELD = "TBR_RAISE_WITHHELD"
 
     /**
      * Fuehrt die Ledger-Ereignisse des Zyklus aus, persistiert verifiziert
@@ -212,12 +225,18 @@ object LedgerPublicationGate {
      *   und ob die Pumpe danach ANDERS faehrt als zuvor. Ohne Default: eine
      *   vergessene Angabe waere ein stiller Nachweisfehler.
      */
+    /**
+     * @param tbrRaisesDelivery F01: does the TBR of [rt] mean more insulin than no TBR
+     *   (`TbrActuation.raisesDelivery`, rate and duration)? `null` = cannot be decided; then only
+     *   a zero TBR may go out on a withholding path. No default: a forgotten value would be a silent gap.
+     */
     fun publish(
         rt: RT,
         adapter: FuseLedgerAdapter,
         dir: File,
         expected: Commitment,
         published: InterventionStamp.Published,
+        tbrRaisesDelivery: Boolean?,
         events: () -> Unit,
         onError: (Throwable) -> Unit = {},
     ): Outcome {
@@ -258,12 +277,18 @@ object LedgerPublicationGate {
         // Prognose wuerde als MISSED abgerechnet, obwohl Insulin lief.
         //
         // ZWEI ACHSEN, GETRENNT BEURTEILT. Der SMB faellt bei jedem Veto weg;
-        // die TBR ueberlebt JEDEN Strip-Pfad (`strip` entfernt ausdruecklich
+        // die TBR ueberlebt den Strip-Pfad (`strip` entfernt ausdruecklich
         // nur units/deliverAt, damit eine Schutz-Null nicht an einem
         // Buchungsproblem verlorengeht). Also zaehlt die TBR immer, sobald
         // sie sich wirklich aendert - auch nach einem Wurf in `events`, denn
         // die Pumpe faehrt danach trotzdem anders.
+        // F01: only a TBR that RAISES the delivery is held back, and only when the ledger is not durable or holds
+        // (below). The stamp keeps the runner's `tbrChanged`; when the raise is then withheld, it counts one
+        // intervention too many - the safe direction, as before on a failed persist.
         val smbGehtHinaus = eventsOk && vorabVeto == null && rt.units != null
+        // F01: the hold as it stands BEFORE this cycle's persist - the same moment the SMB veto above reads it. It
+        // includes a failed persist of an earlier cycle (sticky until the next success).
+        val holdVorPersist = if (eventsOk) adapter.view().takeIf { it.hold } else null
         adapter.merkeIntervention(
             InterventionStamp.Published(
                 smbU = if (smbGehtHinaus) published.smbU else 0.0,
@@ -275,7 +300,21 @@ object LedgerPublicationGate {
         // die Reconciliation dieses Zyklus gehoert auf Platte, und ein
         // Fehlschlag muss ueber persistFailed sticky werden.
         val persisted = adapter.persistVerified(dir)
-        if (rt.units == null) return passed(rt, persisted)
+
+        // F01: THE TBR AXIS. A ledger that is not durable or that holds must not let the pump deliver MORE insulin -
+        // with or without SMB. Before, a raised TBR went out on every one of these paths, and without SMB the gate
+        // returned before it even looked at the failed persist.
+        val tbrGrund: String? = when {
+            !eventsOk || !persisted -> FuseLedgerAdapter.HOLD_REASON_PERSIST_FAILED
+            holdVorPersist != null  -> REASON_LATE_HOLD + (holdVorPersist.holdReason?.let { ":$it" } ?: "")
+            else                    -> null
+        }
+        val rtTbr = tbrGrund?.let { ohneTbrErhoehung(rt, tbrRaisesDelivery, it) } ?: rt
+
+        if (rt.units == null) {
+            if (rtTbr === rt) return passed(rt, persisted)
+            return Outcome(rtTbr, allowed = false, reason = "$REASON_TBR_RAISE_WITHHELD:$tbrGrund", sealed = persisted)
+        }
 
         // Ab hier traegt das RT eine Menge - jeder Ausgang ausser dem letzten
         // entfernt sie.
@@ -287,13 +326,31 @@ object LedgerPublicationGate {
         // `persistFailed` auch die FOLGEZYKLEN), waehrend eine fehlende
         // Vollsicht nur diesen einen Zyklus betrifft. Stuende sie vorn, truege
         // der Trail bei gleichzeitigem Auftreten den harmloseren Grund.
-        if (!eventsOk || !persisted) return stripped(rt, FuseLedgerAdapter.HOLD_REASON_PERSIST_FAILED, persisted)
+        if (!eventsOk || !persisted) return stripped(rtTbr, FuseLedgerAdapter.HOLD_REASON_PERSIST_FAILED, persisted)
         // AB HIER NUR NOCH DAS VORAB-URTEIL. Die Bedingungen zweimal zu
         // formulieren waere genau die Drift, vor der `commitmentOf` schon
         // einmal gewarnt hat: zwei Stellen mit eigener Vorstellung davon, was
         // hinausgehen darf, laufen mit dem naechsten Feld auseinander.
-        vorabVeto?.let { return stripped(rt, it, persisted) }
+        vorabVeto?.let { return stripped(rtTbr, it, persisted) }
         return passed(rt, persisted)
+    }
+
+    /**
+     * F01: removes a TBR that means more insulin than no TBR and names the cause in reason. Every other TBR stays -
+     * that is the protective direction. When [raises] cannot be decided (`null`), only a zero TBR with a duration
+     * stays: every other TBR could mean more. (Without knowing what runs, even a zero TBR could cut a longer running
+     * zero short - it is still the most protective request there is.) Without a TBR in [rt] nothing changes.
+     */
+    private fun ohneTbrErhoehung(rt: RT, raises: Boolean?, grund: String): RT {
+        val rate = rt.rate ?: return rt
+        val dauer = rt.duration ?: return rt
+        val zurueckhalten = raises ?: !(rate <= 0.0 && dauer > 0)
+        if (!zurueckhalten) return rt
+        // data-class copy teilt reason (StringBuilder) mit dem Original - das Original wird verworfen, der Anhang
+        // landet also genau einmal in der publizierten Zeile (wie in `strip`).
+        val ohne = rt.copy(rate = null, duration = null)
+        ohne.reason.append(" | ").append(REASON_TBR_RAISE_WITHHELD).append(':').append(grund)
+        return ohne
     }
 
     /** Der SMB faellt weg, die TBR-Felder bleiben - die Safety-TBR (Null-Temp)

@@ -59,7 +59,7 @@ class LedgerPublicationGateTest {
     fun `erfolgreicher Persist publiziert die units unveraendert`(@TempDir dir: File) {
         val a = loadedAdapter(dir)
         val rt = rtWithSmb()
-        val out = LedgerPublicationGate.publish(rt, a, dir, bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), events = {
+        val out = LedgerPublicationGate.publish(rt, a, dir, bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), tbrRaisesDelivery = false, events = {
             a.onPublished("p1", 0.30, t0, 0L, 0.05)
         })
         assertEquals(0.30, out.rt.units!!, 1e-12)
@@ -88,7 +88,7 @@ class LedgerPublicationGateTest {
     @Test
     fun `nach der Publikation steht die Zeile mit ihrer Menge in der Datei`(@TempDir dir: File) {
         val a = loadedAdapter(dir)
-        val out = LedgerPublicationGate.publish(rtWithSmb(), a, dir, bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), events = {
+        val out = LedgerPublicationGate.publish(rtWithSmb(), a, dir, bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), tbrRaisesDelivery = false, events = {
             a.onPublished("p1", 0.30, t0, 0L, 0.05)
         })
         assertEquals(0.30, out.rt.units!!, 1e-12) { "Ausgangslage: die Menge ging hinaus" }
@@ -110,7 +110,7 @@ class LedgerPublicationGateTest {
     @Test
     fun `Persist-Fehlschlag entfernt units und deliverAt, TBR und Grund bleiben`(@TempDir dir: File) {
         val a = loadedAdapter(dir)
-        val out = LedgerPublicationGate.publish(rtWithSmb(), a, unwritableDir(dir), bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), events = {
+        val out = LedgerPublicationGate.publish(rtWithSmb(), a, unwritableDir(dir), bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), tbrRaisesDelivery = false, events = {
             a.onPublished("p1", 0.30, t0, 0L, 0.05)
         })
         assertNull(out.rt.units)
@@ -135,6 +135,7 @@ class LedgerPublicationGateTest {
         val out = LedgerPublicationGate.publish(
             rtWithSmb(), a, dir, bucht,
             published = InterventionStamp.Published(smbU = null, tbrChanged = false),
+            tbrRaisesDelivery = false,
             events = { error("ledger step explodiert") },
             onError = { gesehen = it },
         )
@@ -169,7 +170,7 @@ class LedgerPublicationGateTest {
     fun `G2 ein waehrend der Events entdeckter Hold strippt den SMB im selben Zyklus`(@TempDir dir: File) {
         val a = loadedAdapter(dir)
         val b = smb(t0 + 5_000L, 0.30, pumpId = 4711L)
-        val out = LedgerPublicationGate.publish(rtWithSmb(), a, dir, bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), events = {
+        val out = LedgerPublicationGate.publish(rtWithSmb(), a, dir, bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), tbrRaisesDelivery = false, events = {
             a.onPublished("p1", 0.30, t0, 0L, 0.05, PumpType.GENERIC_AAPS.name, Sha.of("vs"))
             a.bindIdentities(listOf(b))
             // Erst nachgewiesen ...
@@ -199,7 +200,7 @@ class LedgerPublicationGateTest {
             duration = 30,
         )
         // Ohne units zieht das Gate den Commitment gar nicht heran.
-        val out = LedgerPublicationGate.publish(rt, a, unwritableDir(dir), bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), events = {})
+        val out = LedgerPublicationGate.publish(rt, a, unwritableDir(dir), bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), tbrRaisesDelivery = false, events = {})
         // Nichts zu entfernen - dasselbe Objekt kommt zurueck ...
         assertSame(rt, out.rt)
         assertEquals(0.0, out.rt.rate!!, 1e-12)
@@ -219,7 +220,7 @@ class LedgerPublicationGateTest {
     @Test
     fun `ohne gebuchtes Proposal gehen keine units hinaus`(@TempDir dir: File) {
         val a = loadedAdapter(dir)
-        val out = LedgerPublicationGate.publish(rtWithSmb(), a, dir, bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), events = { /* nichts gebucht */ })
+        val out = LedgerPublicationGate.publish(rtWithSmb(), a, dir, bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), tbrRaisesDelivery = false, events = { /* nichts gebucht */ })
 
         assertNull(out.rt.units, "units ohne jede gebuchte Haftung publiziert")
         assertNull(out.rt.deliverAt)
@@ -236,7 +237,7 @@ class LedgerPublicationGateTest {
     @Test
     fun `eine fremde gebuchte Zeile ersetzt die erwartete nicht`(@TempDir dir: File) {
         val a = loadedAdapter(dir)
-        val out = LedgerPublicationGate.publish(rtWithSmb(), a, dir, bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), events = {
+        val out = LedgerPublicationGate.publish(rtWithSmb(), a, dir, bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), tbrRaisesDelivery = false, events = {
             a.onPublished("EIN-ANDERER", 0.30, t0, 0L, 0.05)
         })
         assertNull(out.rt.units)
@@ -257,6 +258,7 @@ class LedgerPublicationGateTest {
             rtWithSmb(), a, dir,
             LedgerPublicationGate.Commitment.None(LedgerPublicationGate.REASON_TREATMENT_VIEW_UNAVAILABLE),
             published = InterventionStamp.Published(smbU = null, tbrChanged = false),
+            tbrRaisesDelivery = false,
             events = { /* bewusst kein onPublished */ },
         )
         assertNull(out.rt.units)
@@ -314,7 +316,7 @@ class LedgerPublicationGateTest {
         val a = loadedAdapter(dir)
         val rt = rtWithSmb()
         val expected = LedgerPublicationGate.commitmentOf(rt.units, treatmentViewPresent = false, proposalId = "p1")
-        val out = LedgerPublicationGate.publish(rt, a, dir, expected, published = InterventionStamp.Published(smbU = null, tbrChanged = false), events = {
+        val out = LedgerPublicationGate.publish(rt, a, dir, expected, published = InterventionStamp.Published(smbU = null, tbrChanged = false), tbrRaisesDelivery = false, events = {
             // Der Livepfad bucht in diesem Fall NICHT - abgeleitet aus `expected`.
             if (expected is LedgerPublicationGate.Commitment.Proposal) a.onPublished("p1", 0.30, t0, 0L, 0.05)
         })
@@ -335,7 +337,7 @@ class LedgerPublicationGateTest {
         val a = loadedAdapter(dir)
         val rt = rtWithSmb()
         val expected = LedgerPublicationGate.commitmentOf(rt.units, treatmentViewPresent = true, proposalId = "p1")
-        val out = LedgerPublicationGate.publish(rt, a, dir, expected, published = InterventionStamp.Published(smbU = null, tbrChanged = false), events = {
+        val out = LedgerPublicationGate.publish(rt, a, dir, expected, published = InterventionStamp.Published(smbU = null, tbrChanged = false), tbrRaisesDelivery = false, events = {
             if (expected is LedgerPublicationGate.Commitment.Proposal) a.onPublished("p1", 0.30, t0, 0L, 0.05)
         })
 
@@ -355,7 +357,7 @@ class LedgerPublicationGateTest {
     @Test
     fun `das Gate liefert Freigabe und Grund als Daten`(@TempDir dir: File) {
         val a = loadedAdapter(dir)
-        val durch = LedgerPublicationGate.publish(rtWithSmb(), a, dir, bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), events = {
+        val durch = LedgerPublicationGate.publish(rtWithSmb(), a, dir, bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), tbrRaisesDelivery = false, events = {
             a.onPublished("p1", 0.30, t0, 0L, 0.05)
         })
         assertTrue(durch.allowed)
@@ -366,7 +368,7 @@ class LedgerPublicationGateTest {
         // waere dann aus dem falschen Grund gruen.
         val gestrippt = LedgerPublicationGate.publish(
             rtWithSmb(), a, dir, LedgerPublicationGate.Commitment.Proposal("nie-gebucht"),
-            published = InterventionStamp.Published(smbU = null, tbrChanged = false), events = { },
+            published = InterventionStamp.Published(smbU = null, tbrChanged = false), tbrRaisesDelivery = false, events = { },
         )
         assertFalse(gestrippt.allowed)
         assertTrue(gestrippt.reason!!.startsWith(LedgerPublicationGate.REASON_PROPOSAL_MISSING))
@@ -380,7 +382,7 @@ class LedgerPublicationGateTest {
             algorithm = APSResult.Algorithm.FUSE, timestamp = t0,
             reason = StringBuilder("FUSE test"), rate = 0.0, duration = 30,
         )
-        val out = LedgerPublicationGate.publish(rt, a, dir, bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), events = {})
+        val out = LedgerPublicationGate.publish(rt, a, dir, bucht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), tbrRaisesDelivery = false, events = {})
         assertTrue(out.allowed)
         assertNull(out.reason)
     }
@@ -401,7 +403,7 @@ class LedgerPublicationGateTest {
         val ohneVollsicht = LedgerPublicationGate.Commitment.None(
             LedgerPublicationGate.REASON_TREATMENT_VIEW_UNAVAILABLE
         )
-        val out = LedgerPublicationGate.publish(rtWithSmb(), a, unwritableDir(dir), ohneVollsicht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), events = {})
+        val out = LedgerPublicationGate.publish(rtWithSmb(), a, unwritableDir(dir), ohneVollsicht, published = InterventionStamp.Published(smbU = null, tbrChanged = false), tbrRaisesDelivery = false, events = {})
 
         assertFalse(out.allowed)
         assertEquals(FuseLedgerAdapter.HOLD_REASON_PERSIST_FAILED, out.reason)
@@ -418,6 +420,7 @@ class LedgerPublicationGateTest {
             rtWithSmb(), a, dir,
             LedgerPublicationGate.Commitment.None(LedgerPublicationGate.REASON_TREATMENT_VIEW_UNAVAILABLE),
             published = InterventionStamp.Published(smbU = null, tbrChanged = false),
+            tbrRaisesDelivery = false,
             events = {},
         )
         assertFalse(out.allowed)
@@ -469,6 +472,7 @@ class LedgerPublicationGateTest {
         val out = LedgerPublicationGate.publish(
             rtWithSmb(), a, dir, bucht,
             published = InterventionStamp.Published(smbU = 0.30, tbrChanged = false),
+            tbrRaisesDelivery = false,
             events = { a.onPublished("p1", 0.30, t0, 0L, 0.05) },
         )
         assertEquals(0.30, out.rt.units!!, 1e-12, "die Menge geht hinaus")
@@ -495,6 +499,7 @@ class LedgerPublicationGateTest {
         LedgerPublicationGate.publish(
             rtNurTbr(), a, dir, LedgerPublicationGate.Commitment.None("kein Bolus"),
             published = InterventionStamp.Published(smbU = 0.0, tbrChanged = true),
+            tbrRaisesDelivery = false,
             events = { },
         )
         assertEquals(vorher.sequence + 1, stempelAusDatei(dir)?.sequence, "die TBR zaehlt")
@@ -509,6 +514,7 @@ class LedgerPublicationGateTest {
         LedgerPublicationGate.publish(
             rtNurTbr(), a, dir, LedgerPublicationGate.Commitment.None("kein Bolus"),
             published = InterventionStamp.Published(smbU = 0.0, tbrChanged = false),
+            tbrRaisesDelivery = false,
             events = { },
         )
         assertEquals(vorher.sequence, stempelAusDatei(dir)?.sequence)
@@ -529,6 +535,7 @@ class LedgerPublicationGateTest {
         val out = LedgerPublicationGate.publish(
             rtWithSmb(), a, dir, LedgerPublicationGate.Commitment.None("TREATMENT_VIEW_UNAVAILABLE"),
             published = InterventionStamp.Published(smbU = 0.30, tbrChanged = false),
+            tbrRaisesDelivery = false,
             events = { },
         )
         assertNull(out.rt.units, "die Menge geht NICHT hinaus")
@@ -554,6 +561,7 @@ class LedgerPublicationGateTest {
         LedgerPublicationGate.publish(
             rtNurTbr(), erst, dir, LedgerPublicationGate.Commitment.None("x"),
             published = InterventionStamp.Published(smbU = 0.0, tbrChanged = true),
+            tbrRaisesDelivery = false,
             events = { },
         )
         val alteEpoche = stempelAusDatei(dir)!!.epochId
@@ -579,6 +587,7 @@ class LedgerPublicationGateTest {
         LedgerPublicationGate.publish(
             rtNurTbr(), erst, dir, LedgerPublicationGate.Commitment.None("x"),
             published = InterventionStamp.Published(smbU = 0.0, tbrChanged = true),
+            tbrRaisesDelivery = false,
             events = { },
         )
         val geschrieben = stempelAusDatei(dir)!!

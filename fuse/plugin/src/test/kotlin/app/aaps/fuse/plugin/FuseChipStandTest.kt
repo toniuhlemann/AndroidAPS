@@ -59,7 +59,7 @@ class FuseChipStandTest {
         /** Der Bedarf des Reglers; `null` = in diesem Zyklus nicht gerechnet (Stopp am Guard oder am Schwanz). */
         bedarfU: Double? = 0.8,
     ) = FuseCycleRunner.Outcome(
-        tbrChanged = false,
+        tbrUrteil = FuseCycleRunner.TbrUrteil(changed = false, raisesDelivery = false),
         decision = FuseController.Decision(
             smbU = 0.2,
             tbr = FuseController.TbrAction.KEEP_CURRENT,

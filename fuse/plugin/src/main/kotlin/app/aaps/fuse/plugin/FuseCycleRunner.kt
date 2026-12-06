@@ -18,9 +18,11 @@ import app.aaps.core.objects.extensions.convertedToAbsolute
 import app.aaps.core.objects.extensions.plannedRemainingMinutes
 import app.aaps.core.objects.extensions.round
 import app.aaps.core.objects.extensions.target
+import app.aaps.core.objects.profile.ProfileSealed
 import app.aaps.core.utils.MidnightUtils
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.ICfg
+import app.aaps.core.data.model.PS
 import app.aaps.core.data.model.iobCalc
 import app.aaps.fuse.core.adapter.CoreInputGuard
 import app.aaps.fuse.core.adapter.CycleAssembly
@@ -843,15 +845,18 @@ class FuseCycleRunner(
         val decision: FuseController.Decision,
         val tbr: FuseController.TbrRequest?,
         /**
-         * FAEHRT DIE PUMPE DANACH ANDERS ALS VORHER? `null` = nicht
-         * beurteilbar; der Eingriffsstempel wertet das als Eingriff.
+         * WAS DIE TBR DIESES ZYKLUS AN DER PUMPE TUT - aus EINER Lesung: ob die Pumpe danach anders faehrt
+         * ([tbrChanged]) und (F01) ob sie die Basalabgabe hebt ([tbrRaisesDelivery]).
          *
          * Hier und nicht im Plugin gerechnet, weil hier BEIDES vorliegt: die
          * laufende Sicht (`currentTbr`) und die neue Anforderung. Ein zweiter
          * Lesevorgang im Plugin koennte sich mitten im Zyklus widersprechen -
          * davor warnt schon der Kommentar an `processedTbrEbData`.
+         *
+         * F01: ONE bundled field on purpose. This class is at the JVM limit for method parameters; one more single
+         * field gave `ClassFormatError: Too many arguments in method signature` when the class was loaded.
          */
-        val tbrChanged: Boolean?,
+        val tbrUrteil: TbrUrteil,
         /**
          * DAS TYPISIERTE IobTotal DIESES ZYKLUS (Fixvertrag Toni 30.08.).
          *
@@ -1493,6 +1498,19 @@ class FuseCycleRunner(
          */
         val bloecke: Bloecke = Bloecke(),
     ) {
+        /**
+         * FAEHRT DIE PUMPE DANACH ANDERS ALS VORHER? `null` = nicht
+         * beurteilbar; der Eingriffsstempel wertet das als Eingriff.
+         */
+        val tbrChanged: Boolean? get() = tbrUrteil.changed
+
+        /**
+         * F01 (Codex review 01.12.2026): does the TBR of this cycle mean more insulin than no TBR - rate AND duration,
+         * against the running TBR and the profile basal of each minute (`TbrActuation.raisesDelivery`)? `null` = cannot
+         * be decided. The publication gate withholds such a TBR when the ledger is not durable or holds.
+         */
+        val tbrRaisesDelivery: Boolean? get() = tbrUrteil.raisesDelivery
+
         /** E-034: der Konto-Zustand dieses Zyklus fuer den Export - `null` bei
          *  ausgeschaltetem Konto; dann steht im Trail kein Block. */
         val erwartungskonto: ErwartungskontoExport? get() = bloecke.erwartungskonto
@@ -1875,6 +1893,10 @@ class FuseCycleRunner(
                     bgMgdl = signal.rawBg,
                 ),
             ).also { wirkungZustand = it.state } else null
+            // F01: changed and raises from ONE reading of the running TBR.
+            val tbrUrteilAbbruch = tbrAktuation(
+                cancelTbr, computeTs, lies { profileFunction.getProfile(computeTs) }, null, pumpe.basalStepUPerH, pumpe.baseBasalRateUPerH,
+            )
             return Outcome(
                 decision = FuseController.noInput(grund), tbr = cancelTbr,
                 bloecke = Bloecke(wirkung = wirkungAbbruch),
@@ -1885,7 +1907,7 @@ class FuseCycleRunner(
                 // TBR-Wirkung (FuseAbortTbr). Sie muss gestempelt werden wie
                 // jede andere - sonst waere ausgerechnet der Notausgang der
                 // ungezaehlte Eingriff.
-                tbrChanged = tbrAktuation(cancelTbr, computeTs, lies { profileFunction.getProfile(computeTs) }, null, pumpe.basalStepUPerH),
+                tbrUrteil = tbrUrteilAbbruch,
                 prediction = prediction, restraint = restraint,
                 sourceTs = signal?.sourceTs, computeTs = computeTs, health = step?.health, gate = gate,
                 reason = grund, alarm = tbrAlarm, bgMgdl = signal?.q1, targetMgdl = null, targetSource = null,
@@ -4147,6 +4169,8 @@ class FuseCycleRunner(
                 remainingMin = it.plannedRemainingMinutes,
                 sourceType = if (it.type == app.aaps.core.data.model.TB.Type.FAKE_EXTENDED) TbrPolicy.SourceType.FAKE_EXTENDED
                 else TbrPolicy.SourceType.TEMP_BASAL,
+                // F01: the percentage in its own field - only the judgement for the publication gate reads it.
+                percentOfBasal = if (it.isAbsolute) null else it.rate,
             )
         }
 
@@ -6120,6 +6144,8 @@ class FuseCycleRunner(
         // davor zeigen. Das Plugin rechnet dasselbe nach dem Publikations-Gate
         // noch einmal, falls die Reservierung dort zurueckgedreht wird.
         val huellenStand = envelopeUseOf(episodes, cfg.primeEnvelopeU)
+        // F01: changed and raises from ONE reading of the running TBR (the view this path already used).
+        val tbrUrteil = tbrAktuation(combined.request, computeTs, profile, currentTbr, pumpe.basalStepUPerH, pumpe.baseBasalRateUPerH)
         return Outcome(
             configGeneration = app.aaps.fuse.plugin.export.FuseStateJson.hashOf(cfg).orEmpty(),
             bloecke = Bloecke(
@@ -6199,7 +6225,7 @@ class FuseCycleRunner(
                 // Das Siegel kennt erst das Plugin - nach dem Gate.
                 ledgerSealed = null,
             ),
-            tbrChanged = tbrAktuation(combined.request, computeTs, profile, currentTbr, pumpe.basalStepUPerH),
+            tbrUrteil = tbrUrteil,
             computeDurationMs = computeDurationMs,
             mealStats = mealStats,
             evidenceMayOverrideRebound = reboundOverrideErlaubt,
@@ -6457,7 +6483,8 @@ class FuseCycleRunner(
      */
     /**
      * OB DIESER ZYKLUS DIE PUMPE ANDERS FAHREN LAESST - fuer den
-     * Eingriffsstempel.
+     * Eingriffsstempel. Und (F01) ob die TBR MEHR INSULIN bedeutet als keine - fuer das
+     * Publikations-Gate. Beides aus derselben Lesung.
      *
      * @param bereitsGelesen die Sicht, die dieser Pfad schon fuer die
      *   ENTSCHEIDUNG benutzt hat. Sie wird durchgereicht statt neu gelesen:
@@ -6465,17 +6492,22 @@ class FuseCycleRunner(
      *   den Hinweis an `processedTbrEbData`). Pfade ohne eigene Sicht -
      *   Abbruch und Marker-Rueckfall - uebergeben `null` und lesen hier
      *   ihren einzigen.
+     *
+     * `internal` only for the test of the stored profile switches (F01): it asks for the judgement of one request
+     * without building a whole cycle around it.
      */
-    private fun tbrAktuation(
+    internal fun tbrAktuation(
         request: FuseController.TbrRequest?,
         computeTs: Long,
         profile: app.aaps.core.interfaces.profile.Profile?,
         bereitsGelesen: TbrPolicy.Current?,
         basalStepUPerH: Double,
-    ): Boolean? {
+        /** F01: the base basal the pump reports (`FuseActivePump.baseBasalRateUPerH`); `NaN` = not readable. */
+        pumpBasalUPerH: Double,
+    ): TbrUrteil {
         // Ohne Profil ist der Bezugspunkt unbekannt - `null` heisst hier
         // "nicht beurteilbar", und der Stempel wertet das als Eingriff.
-        if (profile == null) return null
+        if (profile == null) return TbrUrteil(changed = null, raisesDelivery = null)
         val laufend = bereitsGelesen ?: lies { processedTbrEbData
             .getTempBasalIncludingConvertedExtended(computeTs) }
             ?.let {
@@ -6484,16 +6516,94 @@ class FuseCycleRunner(
                     remainingMin = it.plannedRemainingMinutes,
                     sourceType = if (it.type == app.aaps.core.data.model.TB.Type.FAKE_EXTENDED)
                         TbrPolicy.SourceType.FAKE_EXTENDED else TbrPolicy.SourceType.TEMP_BASAL,
+                    percentOfBasal = if (it.isAbsolute) null else it.rate,
                 )
             }
-        return TbrActuation.changed(
-            current = laufend?.let { TbrActuation.Current(it.absoluteRateUPerH, it.remainingMin) },
-            requestRateUPerH = request?.rateUPerH,
-            requestDurationMin = request?.durationMin,
-            profileBasalUPerH = profile.getBasal(computeTs),
-            basalStepUPerH = basalStepUPerH,
+        // F01: a percent TBR keeps its percentage - its rate follows the basal of each minute.
+        val current = laufend?.let { TbrActuation.Current(it.absoluteRateUPerH, it.remainingMin, it.percentOfBasal) }
+        val profileBasal = profile.getBasal(computeTs)
+        return TbrUrteil(
+            changed = TbrActuation.changed(
+                current = current,
+                requestRateUPerH = request?.rateUPerH,
+                requestDurationMin = request?.durationMin,
+                profileBasalUPerH = profileBasal,
+                basalStepUPerH = basalStepUPerH,
+            ),
+            // F01: from the SAME reading as `changed` - two readings could disagree in the middle of a cycle. The
+            // comparison runs up to the later end of the two TBRs, with the real profile basal of each minute and the
+            // base basal the pump reports - AAPS decides against that one alone. The running profile does not know
+            // the end of a temporary profile switch; the stored switches do (`geplanteProfile`).
+            raisesDelivery = TbrActuation.raisesDelivery(
+                current = current,
+                requestRateUPerH = request?.rateUPerH,
+                requestDurationMin = request?.durationMin,
+                profileBasalUPerH = { m -> profile.getBasal(computeTs + m * 60_000L) },
+                pumpBasalUPerH = pumpBasalUPerH,
+                basalStepUPerH = basalStepUPerH,
+                plannedProfiles = { bisMin -> geplanteProfile(computeTs, bisMin, profile) },
+            ),
         )
     }
+
+    /**
+     * F01 (Codex review of the third version): THE OTHER PROFILES THE PUMP CAN CHANGE TO in the next [bisMin] minutes,
+     * from the stored profile switches - for `TbrActuation.raisesDelivery`.
+     *
+     * The running profile ([profile]) does not know that a temporary profile switch ends or that a later one begins:
+     * asked for the basal of a later minute, it gives the basal of the profile of NOW. The stored switches know it
+     * (`PersistenceLayer.getProfileSwitchActiveAt`: the switch in force at a time - AAPS reads the same to set the
+     * profile in the pump, `ProfileFunction.getRequestedProfile`). Another profile is
+     *
+     * - the switch in force NOW, when the running profile was not made from it: AAPS has not set it in the pump yet.
+     *   From minute 0.
+     * - every switch that comes into force later in these minutes, at the end of a temporary switch or at the start
+     *   of a later one. From the minute of that moment. Also when no switch is in force now: "none in force now" is
+     *   not "none stored for later".
+     *
+     * "Made from it" is `isAppliedAs`, the check AAPS uses itself for this: the link from the running profile to its
+     * switch, not the values - the pump can round the basal.
+     *
+     * @return empty = none; `null` = the stored switches could not be read.
+     */
+    private fun geplanteProfile(computeTs: Long, bisMin: Int, profile: Profile): List<TbrActuation.PlannedProfile>? =
+        runCatching {
+            // No switch in force NOW does not mean that none is stored for later (final review of the package, R1):
+            // the later ones are read in every case.
+            val jetzt = lies { persistenceLayer.getProfileSwitchActiveAt(computeTs) }
+            val ende = computeTs + bisMin * 60_000L
+            // The moments in these minutes at which another switch can come into force.
+            val momente = sortedSetOf<Long>()
+            fun endeMerken(ps: PS, nach: Long) {
+                val psEnde = ps.timestamp + ps.duration
+                if (ps.duration > 0L && psEnde > nach && psEnde < ende) momente += psEnde
+            }
+            if (jetzt != null) endeMerken(jetzt, computeTs)
+            lies { persistenceLayer.getProfileSwitchesFromTime(computeTs + 1, true) }
+                .forEach { if (it.timestamp < ende) momente += it.timestamp }
+            val andere = mutableListOf<Pair<Int, PS>>()
+            fun pruefen(ps: PS, abMin: Int) {
+                if (andere.none { it.second == ps } && !ProfileSealed.PS(ps, activePlugin).isAppliedAs(profile)) andere += abMin to ps
+            }
+            if (jetzt != null) pruefen(jetzt, 0)
+            while (true) {
+                val moment = momente.pollFirst() ?: break
+                // Nothing in force after an end: AAPS sets no profile then, and the pump keeps what it has.
+                val ps = lies { persistenceLayer.getProfileSwitchActiveAt(moment) } ?: continue
+                endeMerken(ps, moment)
+                pruefen(ps, ((moment - computeTs) / 60_000L).toInt())
+            }
+            andere.map { (abMin, ps) ->
+                val alsProfil = ProfileSealed.PS(ps, activePlugin)
+                TbrActuation.PlannedProfile(abMin) { m -> alsProfil.getBasal(computeTs + m * 60_000L) }
+            }
+        }.getOrNull()
+
+    /**
+     * F01: what the TBR of this cycle does at the pump, from one reading - see [Outcome.tbrChanged] and
+     * [Outcome.tbrRaisesDelivery]. `null` in a field = cannot be decided.
+     */
+    data class TbrUrteil(val changed: Boolean?, val raisesDelivery: Boolean?)
 
     // Konsolidierung 2.0: `deferredHullRemainingU` (Huellenrest des Marker-Prime-Aufschubs) ist mit Rueckhalt und
     // Freigabe entfallen.
@@ -7809,6 +7919,7 @@ class FuseCycleRunner(
                     remainingMin = it.plannedRemainingMinutes,
                     sourceType = if (it.type == app.aaps.core.data.model.TB.Type.FAKE_EXTENDED) TbrPolicy.SourceType.FAKE_EXTENDED
                     else TbrPolicy.SourceType.TEMP_BASAL,
+                    percentOfBasal = if (it.isAbsolute) null else it.rate,
                 )
             },
             scheduledBasalUPerH = profile.getBasal(computeTs),
@@ -7873,6 +7984,9 @@ class FuseCycleRunner(
         // davor zeigen. Das Plugin rechnet dasselbe nach dem Publikations-Gate
         // noch einmal, falls die Reservierung dort zurueckgedreht wird.
         val huellenStand = envelopeUseOf(episodes, cfg.primeEnvelopeU)
+        // F01: changed and raises from ONE reading. Der Marker-Rueckfall hat keine eigene TBR-Sicht gelesen - hier
+        // faellt der einzige Lesevorgang dieses Pfades an.
+        val tbrUrteilRueckfall = tbrAktuation(combined.request, computeTs, profile, null, pumpe.basalStepUPerH, pumpe.baseBasalRateUPerH)
         return Outcome(
             decision = combined.decision,
             tbr = combined.request,
@@ -7901,11 +8015,7 @@ class FuseCycleRunner(
             // Schritt B: der gelatchte Kontext auch im Fallback sichtbar;
             // eine eigene TBR-Bewertung hat dieser Pfad nicht (null).
             basalGap = episodes.basalGap,
-            tbrChanged = tbrAktuation(
-                // Der Marker-Rueckfall hat keine eigene TBR-Sicht gelesen -
-                // hier faellt der einzige Lesevorgang dieses Pfades an.
-                combined.request, computeTs, profile, null, pumpe.basalStepUPerH,
-            ),
+            tbrUrteil = tbrUrteilRueckfall,
             // KEINE BAHN im Export, auch keine leere: null heisst hier
             // "es gab keine", und genau das soll dort stehen.
             prediction = null,

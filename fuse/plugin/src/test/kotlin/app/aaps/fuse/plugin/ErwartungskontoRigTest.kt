@@ -211,6 +211,8 @@ class ErwartungskontoRigTest : TestBaseWithProfile() {
 
         whenever(persistenceLayer.getLastTherapyRecordUpToNow(any())).thenReturn(null)
         whenever(persistenceLayer.getTemporaryTargetActiveAt(any())).thenReturn(null)
+        // F01: no profile switch is stored for later - the runner reads them for the TBR judgement
+        whenever(persistenceLayer.getProfileSwitchesFromTime(any(), any())).thenReturn(emptyList())
         whenever(persistenceLayer.getBolusesFromTimeToTime(any(), any(), any())).thenAnswer { inv ->
             val from = inv.getArgument<Long>(0)
             val to = inv.getArgument<Long>(1)
@@ -327,6 +329,7 @@ class ErwartungskontoRigTest : TestBaseWithProfile() {
             val publication = LedgerPublicationGate.publish(
                 rt = rt, adapter = ledger, dir = ledgerDir, expected = expected,
                 published = InterventionStamp.Published(smbU = rt.units, tbrChanged = o.tbrChanged),
+                tbrRaisesDelivery = o.tbrRaisesDelivery,
                 events = {
                     val v = o.treatmentView
                     if (expected is LedgerPublicationGate.Commitment.Proposal && rt.units != null && v != null) {

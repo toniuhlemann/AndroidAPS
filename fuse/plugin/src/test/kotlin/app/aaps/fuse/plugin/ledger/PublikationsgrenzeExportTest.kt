@@ -66,6 +66,7 @@ class PublikationsgrenzeExportTest {
         val out = LedgerPublicationGate.publish(
             rt, a, unschreibbar(dir), bucht,
             published = InterventionStamp.Published(smbU = null, tbrChanged = false),
+            tbrRaisesDelivery = false,
             events = { a.onPublished("p1", 0.30, t0, 0L, 0.05) },
         )
         assertNull(out.rt.units) { "Ausgangslage: das echte Gate hat die Zeile entfernt" }
@@ -96,6 +97,7 @@ class PublikationsgrenzeExportTest {
         val out = LedgerPublicationGate.publish(
             rt, a, dir, bucht,
             published = InterventionStamp.Published(smbU = null, tbrChanged = false),
+            tbrRaisesDelivery = false,
             events = { a.onPublished("p1", 0.30, t0, 0L, 0.05) },
         )
         assertEquals(0.30, out.rt.units!!, 1e-12) { "Ausgangslage: die Zeile ging hinaus" }
@@ -149,6 +151,7 @@ class PublikationsgrenzeExportTest {
         val out = LedgerPublicationGate.publish(
             rt, a, unschreibbar(dir), bucht,
             published = InterventionStamp.Published(smbU = null, tbrChanged = false),
+            tbrRaisesDelivery = false,
             events = { a.onPublished("p1", 0.30, t0, 0L, 0.05) },
         )
         assertNull(out.rt.units) { "Ausgangslage: das Gate hat die Zeile entfernt" }

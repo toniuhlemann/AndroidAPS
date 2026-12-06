@@ -67,11 +67,16 @@ object TbrPolicy {
      * `convertedToAbsolute(now, profile)` gegangen: bei `isAbsolute = false`
      * ist die AAPS-Rate ein PROZENTWERT, und der Kern darf nie beides in
      * derselben Zahl sehen.
+     *
+     * [percentOfBasal] (F01): the percentage of a PERCENT TBR, in its own field (100.0 = the basal itself); `null` for an
+     * absolute TBR. Only [TbrActuation.raisesDelivery] reads it: a percent TBR follows the basal of each minute, so its
+     * rate changes when the basal changes. The table itself goes on with [absoluteRateUPerH] alone.
      */
     data class Current(
         val absoluteRateUPerH: Double,
         val remainingMin: Int,
         val sourceType: SourceType,
+        val percentOfBasal: Double? = null,
     ) {
 
         fun violation(): String? = when {

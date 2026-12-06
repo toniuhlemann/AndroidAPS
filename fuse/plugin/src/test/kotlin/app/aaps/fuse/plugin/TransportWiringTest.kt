@@ -774,6 +774,8 @@ class TransportWiringTest : TestBaseWithProfile() {
 
         whenever(persistenceLayer.getLastTherapyRecordUpToNow(any())).thenReturn(null)
         whenever(persistenceLayer.getTemporaryTargetActiveAt(any())).thenReturn(null)
+        // F01: no profile switch is stored for later - the runner reads them for the TBR judgement
+        whenever(persistenceLayer.getProfileSwitchesFromTime(any(), any())).thenReturn(emptyList())
         whenever(persistenceLayer.getBolusesFromTimeToTime(any(), any(), any())).thenAnswer { inv ->
             val from = inv.getArgument<Long>(0)
             val to = inv.getArgument<Long>(1)
@@ -2553,6 +2555,7 @@ class TransportWiringTest : TestBaseWithProfile() {
             dir = dir,
             expected = app.aaps.fuse.plugin.ledger.LedgerPublicationGate.Commitment.Proposal("evidence-cap"),
             published = InterventionStamp.Published(smbU = null, tbrChanged = false),
+            tbrRaisesDelivery = false,
             events = { /* absichtlich keine Zeile: Publikationsgate muss sperren */ },
         )
         assertEquals(null, publiziert.rt.units, "Publikationsgate bleibt auch mit Evidenzkredit hart")
@@ -3447,6 +3450,7 @@ class TransportWiringTest : TestBaseWithProfile() {
         val publication = LedgerPublicationGate.publish(
             rt = rt, adapter = ledger, dir = persistNach(o), expected = expected,
             published = InterventionStamp.Published(smbU = rt.units, tbrChanged = o.tbrChanged),
+            tbrRaisesDelivery = o.tbrRaisesDelivery,
             events = {
                 // ZUERST entlasten, DANN die neue Menge buchen - die
                 // Reihenfolge des Plugins.

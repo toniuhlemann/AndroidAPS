@@ -74,7 +74,7 @@ class FuseStateExportTest {
         shadow: TurnResponseShadow.Report? = null,
         upfrontChain: FuseCycleRunner.UpfrontChain? = null,
     ) = FuseCycleRunner.Outcome(
-        tbrChanged = false,
+        tbrUrteil = FuseCycleRunner.TbrUrteil(changed = false, raisesDelivery = false),
         decision = FuseController.Decision(
             0.15, FuseController.TbrAction.KEEP_CURRENT, FuseController.Block.NONE,
             1.4, 180.0, 95.0, "smbRatio", tail, if (tail != null) 0.05 else 0.0,

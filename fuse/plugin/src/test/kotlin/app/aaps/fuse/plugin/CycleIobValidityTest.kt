@@ -159,6 +159,8 @@ class CycleIobValidityTest : TestBaseWithProfile() {
 
         whenever(persistenceLayer.getLastTherapyRecordUpToNow(any())).thenReturn(null)
         whenever(persistenceLayer.getTemporaryTargetActiveAt(any())).thenReturn(null)
+        // F01: no profile switch is stored for later - the runner reads them for the TBR judgement
+        whenever(persistenceLayer.getProfileSwitchesFromTime(any(), any())).thenReturn(emptyList())
         whenever(persistenceLayer.getBolusesFromTimeToTime(any(), any(), any())).thenReturn(emptyList())
         whenever(processedTbrEbData.getTempBasalIncludingConvertedExtended(any())).thenReturn(null)
 
