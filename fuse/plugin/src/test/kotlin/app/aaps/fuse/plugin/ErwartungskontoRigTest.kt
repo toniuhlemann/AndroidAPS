@@ -2715,12 +2715,19 @@ class ErwartungskontoRigTest : TestBaseWithProfile() {
         kanal: Boolean = false,
         /** "Mahlzeit steigt ab" [mg/dl]; `null` = Standard (die Stabilitaetsgrenze). */
         steigtAbMgdl: Double? = null,
+        /** F02-B: minutes without a reading - the sensor is silent, the true glucose goes on. `null` = no gap. */
+        cgmLueckeMin: IntRange? = null,
+        /** F02-B: a process restart before the cycle of this minute (ledger from disk, new runner). `null` = none. */
+        neustartMin: Int? = null,
     ): KreisLauf {
         val f = Fuse20Folgen.Folge(
             name, 1_700_301_600_000L, -90, KREIS_BIS_MIN, listOf(-90 to KREIS_START_BG, KREIS_BIS_MIN to KREIS_START_BG), markerMin = 0,
         )
         val werte = ArrayList<Pair<Long, Double>>()
         werte += f.ts(f.vonMin) to KREIS_START_BG
+        // The true glucose of every minute. The sensor ([werte]) misses the minutes of a gap.
+        val wahrVerlauf = ArrayList<Pair<Long, Double>>()
+        wahrVerlauf += f.ts(f.vonMin) to KREIS_START_BG
         val netto = ArrayList<Pair<Long, Double>>()
         var isf = Double.NaN
         val alleTeile = ArrayList(teile)
@@ -2734,6 +2741,12 @@ class ErwartungskontoRigTest : TestBaseWithProfile() {
                 f, File(dir, name),
                 vorZyklus = { minute ->
                     val t = f.ts(minute)
+                    if (neustartMin != null && minute == neustartMin) {
+                        // The account in memory must come back the same from the file.
+                        val vorher = ledger.episodes.expectation
+                        neustart(File(dir, name), f, arm)
+                        assertEquals(vorher, ledger.episodes.expectation) { "$name: the account changed over the restart" }
+                    }
                     if (vorIobU > 0.0 && minute == KREIS_VOR_IOB_MIN) boliSetzen(boluses + normalBolus(t, vorIobU))
                     // Das Netto-Basal der eben vergangenen Minute: was die Pumpe lief, gegen das Profilbasal.
                     val davor = t - 60_000L
@@ -2747,7 +2760,9 @@ class ErwartungskontoRigTest : TestBaseWithProfile() {
                     val gewirktU = boluses.filter { it.timestamp <= t }.sumOf { b -> b.amount - insulin.iobCalcForTreatment(b, t).iobContrib } +
                         netto.sumOf { (ts, u) -> u * (1.0 - insulin.iobCalcForTreatment(einheitsBolus(ts), t).iobContrib) }
                     val wahr = if (isf.isFinite()) KREIS_START_BG + isf * (wahreMahlzeitU(alleTeile, minute.toDouble()) - gewirktU) else KREIS_START_BG
-                    werte += t to wahr.coerceIn(KREIS_SENSOR_UNTEN, KREIS_SENSOR_OBEN)
+                    val gemessen = wahr.coerceIn(KREIS_SENSOR_UNTEN, KREIS_SENSOR_OBEN)
+                    wahrVerlauf += t to gemessen
+                    if (cgmLueckeMin == null || minute !in cgmLueckeMin) werte += t to gemessen
                     // Gegen-KH: wie der Mensch, der das Tief sieht - wirkt ab der naechsten Minute.
                     if (rettung != null && minute >= rettung.abMin && wahr < rettung.unterMgdl &&
                         (rettungen.isEmpty() || minute - rettungen.last() >= rettung.abstandMin)
@@ -2772,7 +2787,7 @@ class ErwartungskontoRigTest : TestBaseWithProfile() {
             val ab = f.ts(0)
             val ueber = netto.filter { it.first >= ab }.sumOf { max(0.0, it.second) }
             val unter = netto.filter { it.first >= ab }.sumOf { max(0.0, -it.second) }
-            return KreisLauf(zyklen, werte.map { f.minute(it.first) to it.second }, ueber, unter, rettungen.toList())
+            return KreisLauf(zyklen, wahrVerlauf.map { f.minute(it.first) to it.second }, ueber, unter, rettungen.toList())
         } finally {
             kreisCgm = null
             kreisNettoBasal = null
@@ -2901,6 +2916,63 @@ class ErwartungskontoRigTest : TestBaseWithProfile() {
                 listOf(MahlzeitTeil(kreisMenge, t95Min = 240.0), MahlzeitTeil(0.4 * kreisMenge, beginnMin = 120.0, t95Min = 180.0)),
             ),
         )
+    }
+
+    // ---- F02-B (Codex 05.12.2026): THE LOSS OF THE OBSERVATION IN THE CLOSED LOOP -------------------------------------
+
+    /**
+     * Half of the announced meal comes, so the account makes its scale smaller. Then the sensor is silent for 20 minutes
+     * and the account loses its observation. From then on the scale must stay where the last valid observation left it -
+     * before the fix it went back to the full booked scale for the rest of the meal. Two more runs add a process
+     * restart (ledger from disk, new runner), one inside the gap and one after the loss: the account comes back the
+     * same and the scale stays held. All values are synthetic.
+     */
+    @Test
+    fun `closed loop - after a gap in the readings the scale stays held, also over a restart`(@TempDir dir: File) = runBlocking<Unit> {
+        val luecke = 50..69
+        val nachVerlust = 85
+        for (neustartBei in listOf<Int?>(null, 60, nachVerlust)) {
+            val name = when (neustartBei) {
+                null -> "f02b-luecke"
+                nachVerlust -> "f02b-luecke-neustart-danach"
+                else -> "f02b-luecke-neustart-in-luecke"
+            }
+            val l = kreisLauf(
+                name, dir, listOf(MahlzeitTeil(kreisMenge / 2)), khMilliU = KREIS_KH_MILLI_U,
+                absorptionMin = KREIS_BEZUG_T95_MIN.toLong(), cgmLueckeMin = luecke, neustartMin = neustartBei,
+            )
+            val k = l.konto
+            assertTrue(k.byInput) { name }
+            val schritte = l.zyklen.filter { it.konto != null && it.frueh() != null }
+            val letzterGueltig = schritte.last { it.konto!!.disturbanceValid }
+            val verloren = schritte.filter { it.minute > letzterGueltig.minute }
+            val gehalten = letzterGueltig.frueh()!!.scaleEff
+            // The report line comes first, so that a run without the fix shows its numbers too.
+            println(
+                String.format(
+                    Locale.ROOT,
+                    "F02B;%s;phi0=%.3f;letzteGueltigeMin=%d;skalaVorVerlust=%.3f;skalaDanach=%.3f..%.3f;zyklenDanach=%d;bisMin=%d;" +
+                        "erwartung=%.2f;gegeben=%.2f;tief=%.0f@%d;unter70=%d",
+                    name, k.phi0, letzterGueltig.minute, gehalten, verloren.minOfOrNull { it.frueh()!!.scaleEff } ?: Double.NaN,
+                    verloren.maxOfOrNull { it.frueh()!!.scaleEff } ?: Double.NaN, verloren.size, verloren.lastOrNull()?.minute ?: -1,
+                    l.erwartungU, l.gegebenBis(KREIS_BIS_MIN - 1), l.tief.second, l.tief.first, l.minutenUnter(70.0),
+                ),
+            )
+            // The probe shows something: the gap loses the observation after the adaptation began, with a smaller scale.
+            assertTrue(letzterGueltig.minute in 20..luecke.last) { "$name: last valid observation at minute ${letzterGueltig.minute}" }
+            assertTrue(verloren.size >= 30) { "$name: only ${verloren.size} cycles after the loss" }
+            assertTrue(gehalten > 0.0 && gehalten < 0.8 * k.phi0) { "$name: scale $gehalten of ${k.phi0} before the gap - nothing to show" }
+            for (z in verloren) {
+                assertFalse(z.konto!!.disturbanceValid) { "$name, minute ${z.minute}: a lost observation came back" }
+                assertEquals(letzterGueltig.konto!!.lastObsTs, z.konto!!.obsValidUntilTs) { "$name, minute ${z.minute}" }
+                assertEquals(gehalten, z.frueh()!!.scaleEff, 0.0) { "$name, minute ${z.minute}: the scale is not held" }
+            }
+            if (neustartBei == nachVerlust) {
+                assertTrue(verloren.any { it.minute < neustartBei } && verloren.any { it.minute >= neustartBei }) {
+                    "$name: the restart is not between cycles with a lost observation"
+                }
+            }
+        }
     }
 
     // ---- KANDIDAT "REBOUND + K2" (Toni 27.11.2026) GEGEN "WIE BISHER" ------------------------------------------------

@@ -748,6 +748,9 @@ object EarlySupply {
      *
      * [observedU] is in units of the curve. For an account from a meal input the caller passes the observation divided
      * by [scale], so that it is measured against the announced meal (K1, Codex 30.11.2026).
+     *
+     * F02-B (Codex 05.12.2026): the account does not ask with an invalid observation any more. After a loss it passes the
+     * last valid observation with the age of that moment ([ExpectationAccount.State.heldObsTs]) and so holds the scale.
      */
     fun effectiveScale(scale: Double, ageMin: Double, observedU: Double, observedValid: Boolean, curve: ExpectationAccount.Curve): Double {
         if (ageMin < ADAPT_FROM_MIN || !observedValid || !observedU.isFinite()) return scale

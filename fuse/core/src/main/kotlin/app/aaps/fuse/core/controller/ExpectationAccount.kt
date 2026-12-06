@@ -348,9 +348,24 @@ object ExpectationAccount {
          * angekuendigten Verlauf (statt pauschal gehoben), weitere Portionen gegen den bestaetigten Teil davon.
          */
         val byInput: Boolean = false,
+        /**
+         * F02-B (Codex 05.12.2026): the observation was valid until this time [ms]. 0 = it is valid, or the time was not
+         * noted (an account that lost the observation in an older build). The cycle that loses the observation notes it
+         * once ([step]): the time of the last valid observation. An account whose observation was never valid notes the
+         * marker time. From then on the account holds the scale at this time ([heldObsTs]). [lastObsTs] keeps its
+         * meaning and moves on with every cycle.
+         */
+        val obsValidUntilTs: Long = 0L,
     ) {
         /** Was noch fliessen darf: Budget plus Nachschlag, abzueglich des Verbrauchten. */
         val restU: Double get() = max(0.0, a0U + topUpU - bookedU)
+
+        /**
+         * F02-B: the time of the observation the scale is held at after a loss [ms] - [obsValidUntilTs], or [lastObsTs] for
+         * an account that came without it (older build: later than the true time, so the held scale is never higher).
+         * Only read while [disturbanceValid] is false.
+         */
+        val heldObsTs: Long get() = if (obsValidUntilTs > 0L) obsValidUntilTs else lastObsTs
 
         /** Die Erwartungskurve dieser Episode mit ihrer Streckung; `null` = keine gueltige Kurve (Erwartung aus). */
         fun curve(): Curve? = Curve.of(curveValues)?.stretched(curveStretch)
@@ -391,7 +406,11 @@ object ExpectationAccount {
         stabilityBgMgdl = params?.stabilityBgMgdl ?: MIN_STABILITY_BG_MGDL,
         stabilityMin = params?.stabilityMin ?: MAX_STABILITY_MIN,
         stabilityFallMgdlPerMin = params?.stabilityFallMgdlPerMin ?: DEFAULT_STABILITY_FALL_MGDL_PER_MIN,
-    )
+    ).let { s ->
+        // F02-B: an observation that is not valid at the marker was never valid - nothing was observed. It notes the
+        // marker time, so the account keeps the booked scale as before ([State.obsValidUntilTs]).
+        if (s.disturbanceValid) s else s.copy(obsValidUntilTs = authId)
+    }
 
     /**
      * Das Konto bei UNGUELTIGEN Kontoparametern ([Params.of] ergibt `null`) - ohne Erwartung, ohne Budget, mit
@@ -617,7 +636,13 @@ object ExpectationAccount {
                 Observation(s.disturbanceU, s.disturbanceValid, s.lastObsTs, s.lastBgMgdl),
                 inputs.nowTs, inputs.bgMgdl, inputs.activityUPerMin, inputs.isfMgdlPerU, s.isfAtMarkerMgdlPerU,
             )
-            s = s.copy(disturbanceU = o.disturbanceU, disturbanceValid = o.valid, lastObsTs = o.lastObsTs, lastBgMgdl = o.lastBgMgdl)
+            // F02-B: the cycle that loses the observation notes until when it was valid - once. `s` is still the state
+            // before this cycle here, so the time is the one of the last valid observation.
+            val validUntilTs = if (o.valid) 0L else s.heldObsTs
+            s = s.copy(
+                disturbanceU = o.disturbanceU, disturbanceValid = o.valid, lastObsTs = o.lastObsTs, lastBgMgdl = o.lastBgMgdl,
+                obsValidUntilTs = validUntilTs,
+            )
         }
 
         val expired = inputs.nowTs >= s.windowEndTs
@@ -714,7 +739,15 @@ object ExpectationAccount {
         // only 1/scale of the expected part, with a scale under 1 never fully. Now the same meal is confirmed the same,
         // however it is split into curve and scale. Without an input nothing changes.
         val beobachtetU = if (s.byInput && s.phi0 > EPS_U) s.disturbanceU / s.phi0 else s.disturbanceU
+        // F02-B (Codex 05.12.2026): a lost observation says nothing about the meal after the loss. Before, the loss alone
+        // gave the full booked scale back - more expected meal than the last valid observation had shown. Now the account
+        // holds the scale at the last valid observation: the same measure, with the observation and the age of that
+        // moment ([State.heldObsTs]). The held scale is never above the booked one. Lost before the adaptation begins,
+        // or never valid: the booked scale, as before. Guard credit, top-up and the check at +30 do not change - they
+        // give nothing without a valid observation.
         val scaleEff = if (curve == null) 0.0
+        else if (!s.disturbanceValid)
+            EarlySupply.effectiveScale(s.phi0, (s.heldObsTs - s.authId) / 60_000.0, beobachtetU, true, curve)
         else EarlySupply.effectiveScale(s.phi0, inputs.ageMin, beobachtetU, s.disturbanceValid, curve)
         val e = inputs.early
         val anfang = !s.initialDone

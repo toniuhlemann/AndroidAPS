@@ -708,6 +708,10 @@ object LedgerCodec {
                 if (s.byInput) put("byInput", true)
                 // K2 (Toni 27.11.2026): Nachschlag gesperrt - nur gesetzt geschrieben; ein aelterer Stand liest es nicht.
                 if (s.topUpLocked) put("topUpLocked", true)
+                // F02-B (Codex 05.12.2026): until when the observation was valid - written only when it is set (after a
+                // loss). An account with a valid observation stays byte-identical to before. An older build does not
+                // read the key and goes on with the full booked scale, as it always did.
+                if (s.obsValidUntilTs > 0L) put("obsValidUntilTs", s.obsValidUntilTs)
             }
             .apply {
                 val f = s.early ?: return@apply
@@ -796,6 +800,13 @@ object LedgerCodec {
         val ausEingabe = o.has("byInput") && o.getBoolean("byInput")
         // Optional (K2, Toni 27.11.2026): fehlt es, ist der Nachschlag nicht gesperrt.
         val nachschlagGesperrt = o.has("topUpLocked") && o.getBoolean("topUpLocked")
+        // Optional (F02-B, Codex 05.12.2026): absent = the observation is valid, or the account lost it in an older
+        // build (then it holds the scale at its last stored time). Set, it must fit: only with a lost observation, and
+        // not before the marker or after the last observation time. An account that does not fit is dropped.
+        val gueltigBis = if (!o.has("obsValidUntilTs")) 0L else o.getLong("obsValidUntilTs").also {
+            require(it in authId..lastObsTs) { "obsValidUntilTs $it" }
+            require(!schalter("disturbanceValid")) { "obsValidUntilTs mit gueltiger Beobachtung" }
+        }
         val an = schalter("expectationOn")
         val kurveRoh = o.getJSONArray("curveValues")
         val kurve = (0 until kurveRoh.length()).map { i -> kurveRoh.getDouble(i) }
@@ -832,6 +843,7 @@ object LedgerCodec {
             curveStretch = streckung,
             byInput = ausEingabe,
             topUpLocked = nachschlagGesperrt,
+            obsValidUntilTs = gueltigBis,
         ).let { basis ->
             // Konsolidierung 2.0: das Konto v1 ist entfallen. Ein v1-Konto eines aelteren Standes wird als Konto ohne
             // fruehe Versorgung weitergefuehrt (neutrale Pins): Verbrauch, Freigabe und Strecke bleiben, sein Vorgriff
