@@ -30,8 +30,9 @@ import kotlinx.serialization.json.buildJsonObject
  *
  * The state export is written only in the determine-basal cycle of autoISF, so it is only as fresh
  * as the last loop run, and under FUSE it is never written at all. This writes the loop independent
- * live state (IOB/COB/running TBR/TT/device, profile basics, the SMBs of the last 6 h) straight
- * from the same calculators the widget reads, so the viewer stays current whatever the loop does.
+ * live state (IOB/COB/running TBR/TT/device, profile basics, the SMBs of the last 6 h, the carbs
+ * and the user's own boluses of the last 24 h) straight from the same calculators the widget reads,
+ * so the viewer stays current whatever the loop does.
  *
  * Write-only, guarded, never touches dosing. Same keys as the 3.4 fork.
  */
@@ -79,6 +80,15 @@ class IobActionCoreExporter(
             val carbs = runCatchingNotCancel {
                 persistenceLayer.getCarbsFromTimeNotExpanded(now - CARBS_WINDOW_MS, true)
                     .filter { it.isValid && it.amount != 0.0 }
+            }
+            // Fork (viewer): the boluses the user started himself (type NORMAL), from 24 h back. The loop delivers
+            // SMBs only, so the SMB list never shows them, and the viewer could not tell "no bolus" from "not known".
+            // They get their own list, so a viewer that only knows smbHistory never counts them as SMBs. Priming is
+            // no insulin for the body and stays out. 24 h like the carbs: a meal card built later must still see the
+            // boluses of its whole meal. A read of its own, so a failure here never takes the SMB list away.
+            val manualBoluses = runCatchingNotCancel {
+                persistenceLayer.getBolusesFromTimeToTime(now - MANUAL_BOLUS_WINDOW_MS, now, true)
+                    .filter { it.isValid && it.type == BS.Type.NORMAL && it.amount > 0.0 }
             }
             val snap = effectiveAutoIsfSettings.snapshot()
 
@@ -172,6 +182,12 @@ class IobActionCoreExporter(
                         }
                     })
                 }
+                // Same rule again: a failed read leaves the key out, an empty list means "no bolus from the user".
+                manualBoluses?.let { list ->
+                    put("manualBolusHistory", buildJsonArray {
+                        list.forEach { b -> add(buildJsonObject { putOpt("ts", b.timestamp); putOpt("units", b.amount) }) }
+                    })
+                }
             }
             sink.writeCore(json)
         } catch (e: CancellationException) {
@@ -195,5 +211,6 @@ class IobActionCoreExporter(
 
         const val SMB_WINDOW_MS = 6 * 3600_000L
         const val CARBS_WINDOW_MS = 24 * 3600_000L
+        const val MANUAL_BOLUS_WINDOW_MS = 24 * 3600_000L
     }
 }

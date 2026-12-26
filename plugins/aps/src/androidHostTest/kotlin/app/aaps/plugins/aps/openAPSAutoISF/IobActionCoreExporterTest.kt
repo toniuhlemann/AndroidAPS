@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.Mock
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
@@ -150,6 +151,61 @@ class IobActionCoreExporterTest : TestBaseWithProfile() {
         sut.snapshot()
 
         assertThat(written().keys).doesNotContain("carbsHistory")
+    }
+
+    /** Fork (viewer): the boluses the user started himself get their own list - valid ones of type NORMAL only. */
+    @Test fun theCoreFileCarriesTheManualBoluses() = runTest {
+        prepareLiveState()
+        whenever(persistenceLayer.getBolusesFromTimeToTime(any(), any(), any())).thenReturn(
+            listOf(
+                BS(timestamp = now - 600_000L, amount = 1.2, type = BS.Type.NORMAL, iCfg = someICfg),
+                BS(timestamp = now - 420_000L, amount = 1.2, type = BS.Type.NORMAL, iCfg = someICfg),
+                BS(timestamp = now - 300_000L, amount = 0.2, type = BS.Type.SMB, iCfg = someICfg),
+                BS(timestamp = now - 240_000L, amount = 1.5, type = BS.Type.NORMAL, iCfg = someICfg, isValid = false),
+                BS(timestamp = now - 180_000L, amount = 0.3, type = BS.Type.PRIMING, iCfg = someICfg),
+                BS(timestamp = now - 120_000L, amount = 0.0, type = BS.Type.NORMAL, iCfg = someICfg)
+            )
+        )
+
+        sut.snapshot()
+
+        val core = written()
+        // Two equal boluses close to each other stay two entries. Not valid, priming and zero stay out.
+        val manual = core["manualBolusHistory"] as JsonArray
+        assertThat(manual).hasSize(2)
+        assertThat(manual[0].jsonObject["ts"]!!.jsonPrimitive.content).isEqualTo((now - 600_000L).toString())
+        assertThat(manual[0].jsonObject["units"]!!.jsonPrimitive.double).isEqualTo(1.2)
+        assertThat(manual[1].jsonObject["ts"]!!.jsonPrimitive.content).isEqualTo((now - 420_000L).toString())
+        // The SMB list does not change: still the SMB only.
+        val smbs = core["smbHistory"] as JsonArray
+        assertThat(smbs).hasSize(1)
+        assertThat(smbs[0].jsonObject["units"]!!.jsonPrimitive.double).isEqualTo(0.2)
+    }
+
+    /** No bolus from the user is an empty list, not a missing key: the viewer reads "none" from it, not "not known". */
+    @Test fun withoutAManualBolusTheListIsEmpty() = runTest {
+        prepareLiveState()
+        whenever(persistenceLayer.getBolusesFromTimeToTime(any(), any(), any())).thenReturn(
+            listOf(BS(timestamp = now - 60_000L, amount = 0.2, type = BS.Type.SMB, iCfg = someICfg))
+        )
+
+        sut.snapshot()
+
+        assertThat(written()["manualBolusHistory"] as JsonArray).isEmpty()
+    }
+
+    /** A failed read of the manual boluses leaves the key out and does not take the SMB list away. */
+    @Test fun aFailedManualBolusReadIsAMissingKey() = runTest {
+        prepareLiveState()
+        // The manual boluses are read 24 h back, the SMBs 6 h back: only the long read fails here.
+        whenever(persistenceLayer.getBolusesFromTimeToTime(eq(now - 24 * 3600_000L), any(), any()))
+            .thenThrow(IllegalStateException("db"))
+
+        sut.snapshot()
+
+        val core = written()
+        assertThat(core.keys).doesNotContain("manualBolusHistory")
+        assertThat(core["smbHistory"] as JsonArray).hasSize(1)
     }
 
     @Test fun withoutAProfileNothingIsWritten() = runTest {
