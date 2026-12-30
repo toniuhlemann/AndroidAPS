@@ -36,6 +36,7 @@ import app.aaps.plugins.automation.actions.ActionSetSmbDeliveryRatio
 import app.aaps.plugins.automation.actions.ActionSetAutomationState
 import app.aaps.plugins.automation.actions.ActionSetIobTH
 import app.aaps.plugins.automation.actions.ActionStartTempTarget
+import app.aaps.plugins.automation.actions.ActionStopScene
 import app.aaps.plugins.automation.compose.elements.AutomationDropdown
 import app.aaps.plugins.automation.compose.elements.InputDropdownOnOffEditor
 import app.aaps.plugins.automation.compose.elements.InputStringEditor
@@ -80,6 +81,7 @@ fun ActionEditor(
             is ActionRunAutotune          -> ActionRunAutotuneEditor(action, profileNames, tick, onChange)
             is ActionStartTempTarget      -> ActionStartTempTargetEditor(action, tick, onChange)
             is ActionRunScene             -> ActionRunSceneEditor(action, sceneOptions, tick, onChange)
+            is ActionStopScene            -> ActionStopSceneEditor(action, sceneOptions, tick, onChange)
             is ActionEnableScene          -> ActionEnableSceneEditor(action, sceneOptions, tick, onChange)
             is ActionDisableScene         -> ActionDisableSceneEditor(action, sceneOptions, tick, onChange)
             is ActionSetAcceWeight        -> ActionSetAcceWeightEditor(action, tick, onChange)
@@ -311,6 +313,16 @@ private fun ScenePicker(
 
 @Composable
 fun ActionRunSceneEditor(a: ActionRunScene, sceneOptions: List<Scene>, tick: Int = 0, onChange: () -> Unit) {
+    @Suppress("UNUSED_EXPRESSION") tick
+    ScenePicker(
+        selectedId = a.scene.value,
+        sceneOptions = sceneOptions,
+        onPicked = { a.scene.value = it; onChange() }
+    )
+}
+
+@Composable
+fun ActionStopSceneEditor(a: ActionStopScene, sceneOptions: List<Scene>, tick: Int = 0, onChange: () -> Unit) {
     @Suppress("UNUSED_EXPRESSION") tick
     ScenePicker(
         selectedId = a.scene.value,

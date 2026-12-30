@@ -29,6 +29,7 @@ fun UnitType.unitLabel(): TextRef? = when (this) {
     UnitType.INSULIN_RATE                                 -> CoreUiStrings.units_insulin_rate
     UnitType.DOUBLE, UnitType.DOUBLE_2, UnitType.DOUBLE_3 -> null // generic doubles carry no unit
     UnitType.MGDL                                         -> CoreUiStrings.units_mgdl
+    UnitType.GLUCOSE_RANGE                                -> null // depends on the profile unit, see AdaptiveDoublePreferenceItem
     UnitType.TIME_OF_DAY                                  -> null // fork (FUSE): shown as a clock time
 }
 
@@ -63,6 +64,7 @@ fun UnitType.valueFormat(): TextRef? = when (this) {
     UnitType.DOUBLE_2     -> CoreUiStrings.units_format_double_2
     UnitType.DOUBLE_3     -> CoreUiStrings.units_format_double_3
     UnitType.MGDL         -> CoreUiStrings.units_format_mgdl
+    UnitType.GLUCOSE_RANGE -> null
     UnitType.TIME_OF_DAY  -> null // fork (FUSE): formatted by timeOfDayText
 }
 
@@ -82,6 +84,7 @@ private fun UnitType.rangeFormat(): TextRef? = when (this) {
     UnitType.DOUBLE_2     -> CoreUiStrings.units_format_double_2_range
     UnitType.DOUBLE_3     -> CoreUiStrings.units_format_double_3_range
     UnitType.MGDL         -> CoreUiStrings.units_format_mgdl_range
+    UnitType.GLUCOSE_RANGE -> null
     UnitType.TIME_OF_DAY  -> null // fork (FUSE): edited with the time picker, no range text
 }
 

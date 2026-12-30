@@ -39,6 +39,7 @@ class LedgerPublicationGateTest {
         duration = 30,
         units = 0.30,
         deliverAt = t0,
+        smbAllowed = true,
     )
 
     private fun loadedAdapter(dir: File): FuseLedgerAdapter =
@@ -64,6 +65,7 @@ class LedgerPublicationGateTest {
         })
         assertEquals(0.30, out.rt.units!!, 1e-12)
         assertEquals(t0, out.rt.deliverAt)
+        assertEquals(true, out.rt.smbAllowed)
         assertFalse(out.rt.reason.contains(FuseLedgerAdapter.HOLD_REASON_PERSIST_FAILED))
         // Der Vorschlag steht in der Datei, BEVOR das RT zurueckkommt.
         assertTrue(File(dir, FuseLedgerStore.FILE_NAME).exists())
@@ -115,6 +117,8 @@ class LedgerPublicationGateTest {
         })
         assertNull(out.rt.units)
         assertNull(out.rt.deliverAt)
+        // Nur Anzeige (SMB-Dreieck von AAPS): dieser Zyklus gibt keinen SMB hinaus.
+        assertEquals(false, out.rt.smbAllowed)
         // Die Safety-TBR darf NICHT mit verloren gehen.
         assertEquals(0.0, out.rt.rate!!, 1e-12)
         assertEquals(30, out.rt.duration)

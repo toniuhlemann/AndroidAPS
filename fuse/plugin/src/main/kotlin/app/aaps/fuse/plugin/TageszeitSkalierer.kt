@@ -1,7 +1,8 @@
 package app.aaps.fuse.plugin
 
+import app.aaps.core.data.time.SystemTimeZone
+import app.aaps.core.interfaces.utils.MidnightTime
 import app.aaps.core.keys.interfaces.Preferences
-import app.aaps.core.utils.MidnightUtils
 import app.aaps.fuse.core.controller.EarlySupply
 
 /**
@@ -30,7 +31,7 @@ internal object TageszeitSkalierer {
     }
 
     /** Die Minute des Tages zur Zeit [ts] - dieselbe Uhr wie Nachtfenster und Profil. */
-    fun minuteDesTages(ts: Long): Int = MidnightUtils.secondsFromMidnight(ts) / 60
+    fun minuteDesTages(ts: Long): Int = MidnightTime.secondsFromMidnight(ts, SystemTimeZone.current()) / 60
 
     /** Der Skalierer, den "Mahlzeit" an einem Marker zur Zeit [markerTs] bucht; `null` = der allgemeine. */
     fun fuerMarker(skalen: EarlySupply.TimeOfDayScales?, markerTs: Long): Double? = skalen?.scaleAt(minuteDesTages(markerTs))

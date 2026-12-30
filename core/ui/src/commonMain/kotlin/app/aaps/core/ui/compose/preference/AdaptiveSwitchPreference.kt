@@ -4,7 +4,9 @@
 
 package app.aaps.core.ui.compose.preference
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import app.aaps.core.keys.interfaces.BooleanKeyWithChangeGuard
+import app.aaps.core.keys.interfaces.BooleanKeyWithNote
 import app.aaps.core.keys.interfaces.BooleanPreferenceKey
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.keys.interfaces.VisibilityContext
@@ -58,7 +61,7 @@ fun AdaptiveSwitchPreferenceItem(
     var guardMessage by remember { mutableStateOf<String?>(null) }
 
     val mode = LocalPreferenceSummaryMode.current
-    val summary: @Composable (() -> Unit)? = when {
+    val baseSummary: @Composable (() -> Unit)? = when {
         rowSummary != null                      -> {
             {
                 if (mode != PreferenceSummaryMode.FULL) ShortPreferenceSummary(text = rowSummary, title = stringResource(effectiveTitle), explanation = effectiveSummary?.let { stringResource(it) })
@@ -85,6 +88,16 @@ fun AdaptiveSwitchPreferenceItem(
         }
 
         else                                    -> null
+    }
+    // A note on the setting now, under the summary: e.g. that a running scene decides it for a while
+    val note = (booleanKey as? BooleanKeyWithNote)?.note?.invoke()
+    val summary: @Composable (() -> Unit)? = if (note == null) baseSummary else {
+        {
+            Column {
+                baseSummary?.invoke()
+                Text(text = note, color = MaterialTheme.colorScheme.primary)
+            }
+        }
     }
     // A switch has no dialog: a row without text keeps its explanation behind an info sign
     val explanationOnly = effectiveSummary.takeIf { mode == PreferenceSummaryMode.LIVE_ONLY && summary == null }

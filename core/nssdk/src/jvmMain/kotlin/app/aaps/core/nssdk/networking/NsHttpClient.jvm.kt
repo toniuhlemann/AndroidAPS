@@ -23,8 +23,7 @@ internal actual fun nsHttpClient(
         engine {
             addInterceptor { chain ->
                 val request = chain.request()
-                // The refresh URL carries the access token in its path - never write it to the log.
-                val url = NsLogRedaction.url(request.url.toString())
+                val url = hideAccessToken(request.url.toString())
                 logger("--> ${request.method} $url")
                 val response = chain.proceed(request)
                 logger("<-- ${response.code} $url")
@@ -33,3 +32,16 @@ internal actual fun nsHttpClient(
         }
     }
 }
+
+/**
+ * The address without the secret part of the access token, for the log.
+ *
+ * The call that refreshes the login has the access token in its path: see `NsAuth.refreshUrl`. People share their
+ * logs, and a person who has the token can log in to that Nightscout.
+ *
+ * A token is the short name of the subject and a digest, as in `abbrev-0123456789abcdef`. The name stays, so the log
+ * shows which token was used. Anything that does not look like that is hidden as a whole.
+ */
+private fun hideAccessToken(url: String): String = url.replace(ACCESS_TOKEN_IN_PATH, "$1***")
+
+private val ACCESS_TOKEN_IN_PATH = Regex("(/authorization/request/(?:[^-/?#]+-(?=[0-9a-f]{16}(?:[/?#]|$)))?)[^/?#]+")

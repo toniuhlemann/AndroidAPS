@@ -1,6 +1,7 @@
 package app.aaps.fuse.plugin
 
 import app.aaps.core.data.model.TE
+import app.aaps.core.data.time.SystemTimeZone
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.iob.IobCobCalculator
@@ -11,6 +12,7 @@ import app.aaps.core.interfaces.queue.Command
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.HardLimits
+import app.aaps.core.interfaces.utils.MidnightTime
 import app.aaps.core.keys.LongNonKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.extensions.combine
@@ -19,7 +21,6 @@ import app.aaps.core.objects.extensions.plannedRemainingMinutes
 import app.aaps.core.objects.extensions.round
 import app.aaps.core.objects.extensions.target
 import app.aaps.core.objects.profile.ProfileSealed
-import app.aaps.core.utils.MidnightUtils
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.ICfg
 import app.aaps.core.data.model.PS
@@ -288,7 +289,8 @@ class FuseCycleRunner(
      *  Zu Beginn jedes Laufs geleert (KI-174), s. [run]. */
     private var upfrontChainThisCycle: UpfrontChain? = null
 
-    /** Der globale SMB-Schalter von AAPS (`BooleanKey.ApsUseSmb`) fuer DIESEN Zyklus, gesetzt in [run]. Das Plugin
+    /** Der globale SMB-Schalter von AAPS, wie er gilt (`SmbSwitch.inForce`: die laufende Szene, sonst das Haekchen
+     *  `BooleanKey.ApsUseSmb`), fuer DIESEN Zyklus, gesetzt in [run]. Das Plugin
      *  liest ihn, nicht der Runner: die Pruefstaende stellen jeden AAPS-Schalter pauschal auf "aus" und rechnen so
      *  weiter mit SMB. */
     private var smbSchalterAnThisCycle: Boolean = true
@@ -2197,7 +2199,7 @@ class FuseCycleRunner(
                     q1Mgdl = signal.q1,
                     q1AgeMin = (computeTs - signal.sourceTs) / 60_000.0,
                     trendMgdlPerMin = signal.ukfRatePerMin,
-                    thresholdMgdl = cfg.slowChannel.atTime(MidnightUtils.secondsFromMidnight(signal.sourceTs)).thresholdMgdl,
+                    thresholdMgdl = cfg.slowChannel.atTime(MidnightTime.secondsFromMidnight(signal.sourceTs, SystemTimeZone.current())).thresholdMgdl,
                 ),
             )
 
@@ -2543,7 +2545,7 @@ class FuseCycleRunner(
             envelopeU = if (markerNoPrime) 0.0
             else episodes.creditEnvelopeU ?: cfg.primeEnvelopeU,
             deliveredU = mealDeliveredU,
-            isfMgdlPerU = profile.getIsfMgdlTimeFromMidnight(MidnightUtils.secondsFromMidnight(signal.sourceTs)),
+            isfMgdlPerU = profile.getIsfMgdlTimeFromMidnight(MidnightTime.secondsFromMidnight(signal.sourceTs, SystemTimeZone.current())),
             windowMin = cfg.absorptionCreditWindowMin.toDouble(),
         ) else 0.0
 
@@ -2743,7 +2745,7 @@ class FuseCycleRunner(
         // Groessen, an denen JEDE Mengenkappe haengt. Eine erfundene Null
         // macht hier aus "8 U Spielraum belegt" ein "8 U frei".
         if (!iobTotal.valid) return abort("iob unknown (no profile)", signal, cfg, step, predictionOrNull, restraint)
-        val isf = profile.getIsfMgdlTimeFromMidnight(MidnightUtils.secondsFromMidnight(signal.sourceTs))
+        val isf = profile.getIsfMgdlTimeFromMidnight(MidnightTime.secondsFromMidnight(signal.sourceTs, SystemTimeZone.current()))
 
         // DER WIRKUNGS-WAECHTER (Toni 04.11.2026): steigt der Zucker lange, obwohl laut Modell deutlich Insulin
         // wirken muesste, meldet das Plugin einen moeglichen Patch-Ausfall. Er liest nur und dosiert nichts; hier,
@@ -2899,7 +2901,7 @@ class FuseCycleRunner(
                     // frueheren Schalter werden nicht mehr gelesen.
                     reboundDeadbandMgdl = cfg.reboundDeadbandMgdl,
                     nightWindow = NightWindow.isNight(
-                        MidnightUtils.secondsFromMidnight(signal.sourceTs), cfg.nightStartMin, cfg.nightEndMin
+                        MidnightTime.secondsFromMidnight(signal.sourceTs, SystemTimeZone.current()), cfg.nightStartMin, cfg.nightEndMin
                     ),
                     nightDeadbandMgdl = cfg.nightDeadbandMgdl,
                     // KORREKTUR-TOTBAND (Kandidat, Toni 11.11.2026): nur ohne Mahlzeit-Vollmacht. Im Mahlzeitkontext
@@ -4707,7 +4709,7 @@ class FuseCycleRunner(
             // die Schwelle darf nicht am Totband-Schalter haengen. Rebound
             // und gemessene Riegel bleiben davon unberuehrt.
             val nachtFenster = NightWindow.isNight(
-                MidnightUtils.secondsFromMidnight(signal.sourceTs), cfg.nightStartMin, cfg.nightEndMin,
+                MidnightTime.secondsFromMidnight(signal.sourceTs, SystemTimeZone.current()), cfg.nightStartMin, cfg.nightEndMin,
             )
             val tagNachtMin = if (nachtFenster) cfg.livenessBgMinNightMgdl else cfg.livenessBgMinDayMgdl
             // Konsolidierung 2.0: die MEAL-Druckschwelle (M1) ist entfallen - es gilt Tag/Nacht. TONI 26.10.: im
@@ -5692,7 +5694,7 @@ class FuseCycleRunner(
         val slowKontoGehaltenU = ekBedarfU?.takeIf { !slowMahlzeitSteigt && it.isFinite() && it > 0.0 }
         // TONI 27.10.2026: nachts (eigene Zeiten, ab Werk 22-6 Uhr) rechnet der Kanal mit dem Nachtfaktor als
         // Obergrenze, wenn einer gesetzt ist.
-        val slowSekunden = MidnightUtils.secondsFromMidnight(signal.sourceTs)
+        val slowSekunden = MidnightTime.secondsFromMidnight(signal.sourceTs, SystemTimeZone.current())
         val slowEinstellung = cfg.slowChannel.atTime(slowSekunden)
         val slowSchritt = SlowCorrectionChannel.step(
             settings = slowEinstellung,
@@ -9259,7 +9261,7 @@ class FuseCycleRunner(
             iob[i] = v.iob
             activity[i] = v.activity
             basalIob[i] = v.basaliob
-            isfValues[i] = slotProfile.getIsfMgdlTimeFromMidnight(MidnightUtils.secondsFromMidnight(t))
+            isfValues[i] = slotProfile.getIsfMgdlTimeFromMidnight(MidnightTime.secondsFromMidnight(t, SystemTimeZone.current()))
         }
         return IobArrays(times, iob, activity, basalIob, isfValues, cacheMoeglich)
     }

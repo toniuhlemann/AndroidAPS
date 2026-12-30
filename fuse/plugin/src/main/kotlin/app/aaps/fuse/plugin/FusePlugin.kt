@@ -13,6 +13,7 @@ import app.aaps.core.interfaces.aps.APSResult
 import app.aaps.core.interfaces.aps.GlucoseStatus
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.aps.RT
+import app.aaps.core.interfaces.aps.SmbSwitch
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.Constraint
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
@@ -45,7 +46,6 @@ import app.aaps.core.interfaces.rx.events.EventAPSCalculationFinished
 import app.aaps.core.interfaces.rx.events.EventRefreshOverview
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.HardLimits
-import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
@@ -147,6 +147,12 @@ class FusePlugin(
     notificationManager: NotificationManager,
     /** v4 (Vertrag 3): Pumpenwerte kommen in Pumpen-Einheiten; FUSE rechnet in Insulin-Einheiten. */
     private val ch: ConcentrationHelper,
+    /**
+     * Der SMB-Schalter, wie er GILT (ab AAPS 4.0.2): die laufende Szene, wenn sie SMB stellt, sonst das Haekchen
+     * "SMB aktivieren". Eine Szene schreibt das Haekchen nicht mehr - wer nur `BooleanKey.ApsUseSmb` liest,
+     * uebersieht eine Szene "SMB aus".
+     */
+    private val smbSwitch: SmbSwitch,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : PluginBaseWithPreferences(
     PluginDescription()
@@ -1893,11 +1899,12 @@ override fun fuseMarkerArmed(now: Long): Boolean = mealMarkerActive(now)
 
         val outcome = try {
             // Der globale SMB-Schalter von AAPS (Toni): steht er aus, etwa durch eine Szene "SMB aus", gibt FUSE keine SMB.
+            // Gelesen ueber SmbSwitch: seit AAPS 4.0.2 schreibt eine Szene das Haekchen nicht mehr um.
             // Die Basalgrenzen von AAPS fuer den langsamen Korrekturkanal: dieselbe Kappung, die LoopPlugin vor dem
             // Einstellen anwendet - FUSE fordert und bucht nur, was die Pumpe dann auch wirklich bekommt.
             cycleRunner().run(
                 tempBasalFallback, aktivePumpe,
-                smbSchalterAn = preferences.get(BooleanKey.ApsUseSmb),
+                smbSchalterAn = smbSwitch.inForce().isOn,
                 basalGrenze = { rate, profil ->
                     constraintsChecker.applyBasalConstraints(ConstraintObject(rate, aapsLogger), profil).value()
                 },
@@ -1957,6 +1964,7 @@ override fun fuseMarkerArmed(now: Long): Boolean = mealMarkerActive(now)
                 predictorReason = outcome.predictorReason,
                 markerFallbackUsed = outcome.markerFallbackUsed,
                 prediction = outcome.prediction,
+                smbState = outcome.smbState,
             )
         }
         outcome?.let { if (it.abortReason != null) rt.reason.append(" | abort=").append(it.abortReason) }

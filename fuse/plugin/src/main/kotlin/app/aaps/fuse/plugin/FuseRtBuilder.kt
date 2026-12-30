@@ -4,6 +4,7 @@ import app.aaps.core.interfaces.aps.APSResult
 import app.aaps.core.interfaces.aps.Predictions
 import app.aaps.core.interfaces.aps.RT
 import app.aaps.fuse.core.controller.FuseController
+import app.aaps.fuse.core.controller.SmbStatus
 import app.aaps.fuse.core.predictor.PredictorResult
 import app.aaps.fuse.core.predictor.TrajectoryPoint
 import kotlin.math.roundToInt
@@ -63,6 +64,9 @@ object FuseRtBuilder {
         markerFallbackUsed: Boolean = false,
         /** Die Bahnen dieses Zyklus - als Vorhersagekurven fuer die Anzeige ([predictions]); `null` = keine. */
         prediction: PredictorResult? = null,
+        /** Der typisierte SMB-Status dieses Zyklus (Name aus [SmbStatus.State]) - nur fuer die Anzeige, s.
+         *  [smbMoeglich]. `null` = der Zyklus hat keinen (Ausnahmepfad). */
+        smbState: String? = null,
     ): RT {
         val reason = StringBuilder()
         reason.append("FUSE ").append(gate.reason)
@@ -153,8 +157,22 @@ object FuseRtBuilder {
             variable_sens = profileIsfMgdlPerU,
             consoleLog = mutableListOf(reason.toString()),
             predBGs = predictions(prediction, nowMs),
+            smbAllowed = smbMoeglich(mayActuate, emitSmb, smbState),
         )
     }
+
+    /**
+     * KONNTE DIESER ZYKLUS EINEN SMB GEBEN? Das ist `RT.smbAllowed`: AAPS zeigt es ab 4.0.2 als SMB-Dreieck am
+     * Glukosering und auf der Uhr. Ohne Angabe stuende das Dreieck unter FUSE dauerhaft auf "gesperrt".
+     *
+     * Ja bei FREE und bei NO_DEMAND - kein Bedarf ist kein Verbot, so liest es auch AAPS. Nein bei STOP (ein Tor
+     * von FUSE verhindert Insulin), bei UNKNOWN, ohne Status und gegen eine nicht erlaubte Pumpe. Geht eine Menge
+     * hinaus, war sie erlaubt - auch wenn der Status des Normalwegs STOP nennt und das Konto geliefert hat.
+     *
+     * REINE ANZEIGE: keine Dosis haengt davon ab. Die Entscheidung steht in [FuseController.Decision].
+     */
+    internal fun smbMoeglich(pumpeErlaubt: Boolean, smbGehtHinaus: Boolean, smbState: String?): Boolean =
+        pumpeErlaubt && (smbGehtHinaus || smbState == SmbStatus.State.FREE.name || smbState == SmbStatus.State.NO_DEMAND.name)
 
     /** So weit reicht ein Vorhersagewert nach unten und oben, wie bei oref (39 = "unter 40"). */
     private const val PRED_MIN_MGDL = 39

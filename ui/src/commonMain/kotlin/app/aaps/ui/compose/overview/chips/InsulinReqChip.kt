@@ -23,7 +23,7 @@ import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.ui.compose.stringResource
 
 /**
- * Fork (Toni): insulinReq of the last loop run beside IOB and COB. Greyed out when the run is old; a tap shows
+ * Fork (Toni): insulinReq of the last loop run, on its own line under the header. Greyed out when the run is old; a tap shows
  * where it comes from (for FUSE the lines "Grenze" and "Block").
  */
 @Composable
@@ -33,7 +33,7 @@ internal fun InsulinReqChip(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    // Same compact height as the IOB and COB chips, see IobChip.
+    // The same compact height as the other chips of the overview.
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         val chipDescription = stringResource(CoreUiStrings.insulin_req_title)
         Surface(

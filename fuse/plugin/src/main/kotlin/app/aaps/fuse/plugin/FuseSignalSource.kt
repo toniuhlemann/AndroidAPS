@@ -1,8 +1,9 @@
 package app.aaps.fuse.plugin
 
+import app.aaps.core.data.time.SystemTimeZone
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.profile.ProfileFunction
-import app.aaps.core.utils.MidnightUtils
+import app.aaps.core.interfaces.utils.MidnightTime
 import app.aaps.fuse.core.observer.ActivityValidity
 import app.aaps.fuse.core.signal.BgiAdjustedSeries
 import app.aaps.fuse.core.signal.SignalWindow
@@ -323,7 +324,7 @@ class FuseSignalSource(
             val q1 = UkfQ1.leadingEdge(prefix)?.glucose ?: continue
             val profile = profileFunction.getProfile(point.tsMs)
                 ?: return Outcome.Unavailable("no profile at ${point.tsMs}")
-            val isf = profile.getIsfMgdlTimeFromMidnight(MidnightUtils.secondsFromMidnight(point.tsMs))
+            val isf = profile.getIsfMgdlTimeFromMidnight(MidnightTime.secondsFromMidnight(point.tsMs, SystemTimeZone.current()))
             if (!isf.isFinite() || isf <= 0.0) return Outcome.Unavailable("isf=$isf at ${point.tsMs}")
             // NUR lesen: der Rueckgabewert kann eine Cache-REFERENZ sein
             // (IobTotal ist eine data class mit var-Feldern). Wer daran

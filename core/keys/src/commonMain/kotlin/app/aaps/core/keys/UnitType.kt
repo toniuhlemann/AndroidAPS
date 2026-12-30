@@ -26,6 +26,13 @@ enum class UnitType {
     MGDL,
 
     /**
+     * A glucose range (a difference, not a glucose value), shown in the unit of the profile. The stored
+     * number keeps its old form: below 10 is mmol/L, from 10 up is mg/dL (`GlucoseRange` in `:core:data`).
+     * The key's `min` and `max` are in mg/dL.
+     */
+    GLUCOSE_RANGE,
+
+    /**
      * Fork (FUSE): a time of day, stored as minutes after midnight (0 - 1439). The settings screen
      * shows it as "22:00" and edits it with the time picker instead of a slider.
      */

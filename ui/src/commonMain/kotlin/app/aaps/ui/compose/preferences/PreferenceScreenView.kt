@@ -29,14 +29,13 @@ import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.AapsTopAppBar
 import app.aaps.core.ui.compose.ComposeScreenContent
 import app.aaps.core.ui.compose.LocalSnackbarHostState
-import app.aaps.core.ui.compose.MasterOfflineBanner
-import app.aaps.core.ui.compose.masterEditingEnabled
 import app.aaps.core.ui.compose.preference.LocalHighlightKey
 import app.aaps.core.ui.compose.preference.LocalNavigateToCompose
 import app.aaps.core.ui.compose.preference.PreferencePageScreen
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.core.ui.compose.preference.ProvidePreferenceTheme
 import app.aaps.core.ui.compose.preference.SectionLevel
+import app.aaps.core.ui.compose.preference.addPreferenceBanners
 import app.aaps.core.ui.compose.preference.addPreferenceContent
 import app.aaps.core.ui.compose.preference.rememberPreferenceSectionState
 import app.aaps.core.ui.compose.preference.verticalScrollIndicators
@@ -52,6 +51,8 @@ import kotlinx.coroutines.launch
  * @param parents Titles of the screens above this one, the outermost first; a page shows them as the way to it
  * @param visibilityContext Context for the visibility rules of the values; a page needs it like the plugin screen
  * @param onBackClick Callback when back button is clicked
+ * @param onOpenSimpleMode opens the Simple mode switch from the Simple mode banner. Null when the
+ *   switch is on this screen.
  */
 @Composable
 fun PreferenceScreenView(
@@ -59,7 +60,8 @@ fun PreferenceScreenView(
     highlightKey: String? = null,
     parents: List<TextRef> = emptyList(),
     visibilityContext: VisibilityContext? = null,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onOpenSimpleMode: (() -> Unit)? = null
 ) {
     // A screen built with titleResId = 0 has no title of its own and falls back to its key.
     val titleRef = screenDef.title
@@ -136,7 +138,7 @@ fun PreferenceScreenView(
                         .verticalScrollIndicators(listState),
                     state = listState
                 ) {
-                    item { MasterOfflineBanner(editingEnabled = masterEditingEnabled()) }
+                    addPreferenceBanners(screens = listOf(screenDef), onOpenSimpleMode = onOpenSimpleMode)
                     addPreferenceContent(
                         content = screenDef,
                         onShowMessage = onShowMessage,

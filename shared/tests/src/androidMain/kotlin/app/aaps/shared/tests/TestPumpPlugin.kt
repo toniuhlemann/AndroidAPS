@@ -48,9 +48,15 @@ class TestPumpPlugin(val rh: ResourceHelper) : PumpWithConcentration {
     /** How often the queue asked to connect. */
     var connectCalls = 0
 
+    /** How long the queue keeps the link after its last command, see [waitForDisconnectionInSeconds]. */
+    var lingerSeconds = 0
+
+    /** The pump cannot be reached, as when it is out of range: [connect] is counted but does not connect. */
+    var refusesConnect = false
+
     override fun connect(reason: String) {
         connectCalls++
-        connected = true
+        if (!refusesConnect) connected = true
     }
 
     override fun disconnect(reason: String) {
@@ -61,7 +67,7 @@ class TestPumpPlugin(val rh: ResourceHelper) : PumpWithConcentration {
         connected = false
     }
 
-    override fun waitForDisconnectionInSeconds(): Int = 0
+    override fun waitForDisconnectionInSeconds(): Int = lingerSeconds
     override suspend fun getPumpStatus(reason: String) { /* not needed */
     }
 
@@ -79,8 +85,15 @@ class TestPumpPlugin(val rh: ResourceHelper) : PumpWithConcentration {
     override val lastBolusAmount: StateFlow<PumpInsulin?> = _lastBolusAmount
     override val lastDataTime: StateFlow<Long> = _lastDataTime
     override val baseBasalRate: PumpRate get() = PumpRate(baseBasal)
-    private val _reservoirLevel = MutableStateFlow(PumpInsulin(0.0))
-    override val reservoirLevel: StateFlow<PumpInsulin> = _reservoirLevel
+    private val _reservoirLevel = MutableStateFlow<PumpInsulin?>(PumpInsulin(0.0))
+    override val reservoirLevel: StateFlow<PumpInsulin?> = _reservoirLevel
+
+    /** What the pump reports in its reservoir. null: not known yet. */
+    var reservoir: PumpInsulin?
+        get() = _reservoirLevel.value
+        set(value) {
+            _reservoirLevel.value = value
+        }
     private val _batteryLevel = MutableStateFlow<Int?>(null)
     override val batteryLevel: StateFlow<Int?> = _batteryLevel
     /** Runs while a bolus is given, for a test that needs a bolus to take some time or to lose the link. */

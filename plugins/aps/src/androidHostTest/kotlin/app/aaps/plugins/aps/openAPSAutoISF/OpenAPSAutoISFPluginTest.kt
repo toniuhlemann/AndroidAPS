@@ -50,8 +50,8 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
             aapsLogger, rxBus, constraintChecker, rh, profileFunction, profileUtil, config, activePlugin,
             iobCobCalculator, hardLimits, preferences, dateUtil, processedTbrEbData, persistenceLayer, glucoseStatusProvider,
             bgQualityCheck, notificationManager, determineBasalSMB,
-            GlucoseStatusCalculatorAutoIsf(aapsLogger, iobCobCalculator, dateUtil, deltaCalculator, preferences), { apsResultProvider() }, ch, automationStateService,
-            effectiveAutoIsfSettings, iobActionExport, localCommandChannelSettings
+            GlucoseStatusCalculatorAutoIsf(aapsLogger, iobCobCalculator, dateUtil, deltaCalculator, preferences), { apsResultProvider() }, ch, smbSwitch,
+            automationStateService, effectiveAutoIsfSettings, iobActionExport, localCommandChannelSettings
         )
         // Neutral provider (no lease): effective == base, as with the channel off.
         whenever(effectiveAutoIsfSettings.snapshot()).thenReturn(
@@ -72,8 +72,12 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
         val withLines = screens.filter { it.rowSummaries != null }
         assertThat(withLines.map { it.key }).containsExactly("auto_isf_settings", "smb_delivery_settings")
         assertThat(withLines[0].rowSummaries).isSameInstanceAs(withLines[1].rowSummaries)
-        // The defs are data classes: a second call must give an equal screen, not a new live line object.
-        assertThat(openAPSAutoISFPlugin.getPreferenceScreenContent()).isEqualTo(root)
+        // A second call must give the same screens with the same live line object, not a new one. The screens are
+        // not equal as a whole any more: since 4.0.2 the SMB rows carry a note that is made anew on each call.
+        val again = openAPSAutoISFPlugin.getPreferenceScreenContent()
+        val screensAgain = listOf(again) + again.items.filterIsInstance<PreferenceSubScreenDef>()
+        assertThat(screensAgain.map { it.key }).isEqualTo(screens.map { it.key })
+        screensAgain.zip(screens).forEach { (second, first) -> assertThat(second.rowSummaries).isSameInstanceAs(first.rowSummaries) }
 
         // Every line belongs to a row of these two screens, whatever the settings are.
         val rows = withLines.flatMap { s -> s.items.filterIsInstance<PreferenceKey>().map { it.key } }
@@ -191,6 +195,10 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
         assertThat(openAPSAutoISFPlugin.determine_varSMBratio(180, 90.0, "enforced")).isEqualTo(0.6)
         whenever(preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange)).thenReturn(0.0)
         assertThat(openAPSAutoISFPlugin.determine_varSMBratio(180, 90.0, "enforced")).isEqualTo(0.55)
+        // A stored value below 10 is mmol/L: 1.0 is a range of 18 mg/dL, not of 1 mg/dL (which would give 0.6 here).
+        whenever(preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange)).thenReturn(1.0)
+        assertThat(openAPSAutoISFPlugin.determine_varSMBratio(100, 90.0, "enforced")).isWithin(0.001).of(0.511)
+        assertThat(openAPSAutoISFPlugin.determine_varSMBratio(110, 90.0, "enforced")).isEqualTo(0.6)
     }
 
     @Test

@@ -22,6 +22,8 @@ class PrepareGraphData(
     val limitDataToOldestAvailable: Boolean,
     val triggeredByNewBG: Boolean,
     val emitFinalProgress: Boolean,
+    /** The live graph: its window follows the clock, see `moveLiveWindowTo`. False for the history browser. */
+    val liveWindow: Boolean,
     /**
      * Fork patch 0033: the graph phases (bucketed data, BG readings, IOB/autosens graph data) run in the
      * post phase, after the loop, instead of before it. Set for MAIN: only the BG load and IOB/COB feed

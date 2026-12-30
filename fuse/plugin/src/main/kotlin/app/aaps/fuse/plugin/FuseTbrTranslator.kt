@@ -196,8 +196,8 @@ object FuseTbrTranslator {
          *  der positive Insulinpfad ist strukturell unbeeinflusst. */
         latchZeroOnly: Boolean = false,
         /**
-         * DER GLOBALE SMB-SCHALTER VON AAPS IST AUS (Toni): `BooleanKey.ApsUseSmb`, den etwa eine Szene "SMB aus"
-         * umlegt. Dann gibt FUSE keine SMB, auch keine markerautorisierte. Die TBR-Achse bleibt, wie die Tabelle sie
+         * DER GLOBALE SMB-SCHALTER VON AAPS IST AUS (Toni): das Haekchen `BooleanKey.ApsUseSmb` oder eine laufende
+         * Szene "SMB aus" (`SmbSwitch.inForce`). Dann gibt FUSE keine SMB, auch keine markerautorisierte. Die TBR-Achse bleibt, wie die Tabelle sie
          * stellt: der Schalter heisst "keine Boli", nicht "keine Basalsteuerung".
          */
         smbSchalterAus: Boolean = false,

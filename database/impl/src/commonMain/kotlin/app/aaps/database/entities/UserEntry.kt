@@ -127,6 +127,7 @@ data class UserEntry(
         RUNNING_MODE_UPDATED,
         SCENE_ACTIVATED,
         SCENE_DEACTIVATED,
+        SCENE_CHANGED,
         REMOTE_CONFIG_CHANGED,
         AUTOISF_ENABLED,
         AUTOISF_DISABLED,

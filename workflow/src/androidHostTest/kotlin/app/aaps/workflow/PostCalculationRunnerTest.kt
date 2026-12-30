@@ -268,7 +268,7 @@ class PostCalculationRunnerTest : TestBaseWithProfile() {
     private fun prepareData(graphsAfterLoop: Boolean) = PrepareGraphData(
         iobCobCalculator = iobCobCalculator, overviewData = mock<OverviewData>(), cache = mock<OverviewDataCache>(),
         signals = mock<CalculationSignalsEmitter>(), reason = "test", end = 0L, bgDataReload = true,
-        limitDataToOldestAvailable = true, triggeredByNewBG = true, emitFinalProgress = false, graphsAfterLoop = graphsAfterLoop
+        limitDataToOldestAvailable = true, triggeredByNewBG = true, emitFinalProgress = false, liveWindow = false, graphsAfterLoop = graphsAfterLoop
     )
 
     private fun newBgForTheLoop() {

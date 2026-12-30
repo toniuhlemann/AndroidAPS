@@ -84,7 +84,8 @@ class ForkDatabaseMigrationTest {
         createFrom(forkSchema34(), version = 34)
         withRaw { c ->
             c.execSQL(bolusWithCurve(id = 1, label = "Lyumjev", end = END, peak = PEAK))
-            // An old fork bolus without a curve, and one with a broken curve: both get the placeholder.
+            // An old fork bolus without a curve gets the placeholder. One with a DIA but no peak keeps its DIA and
+            // only the peak is marked missing (upstream rule since 4.0.2, #5625); MainApp fills the peak later.
             c.execSQL("INSERT INTO boluses (id, version, dateCreated, isValid, timestamp, utcOffset, amount, type, isBasalInsulin) VALUES (2, 0, $T0, 1, $T0, 0, 1.0, 'SMB', 0)")
             c.execSQL(bolusWithCurve(id = 3, label = "Broken", end = END, peak = 0))
             c.execSQL(
@@ -103,7 +104,7 @@ class ForkDatabaseMigrationTest {
 
         withRaw { c ->
             assertThat(strings(c, "SELECT insulinLabel FROM boluses ORDER BY id")).containsExactly("Lyumjev", "", "").inOrder()
-            assertThat(longs(c, "SELECT insulinEndTime FROM boluses ORDER BY id")).containsExactly(END, -1L, -1L).inOrder()
+            assertThat(longs(c, "SELECT insulinEndTime FROM boluses ORDER BY id")).containsExactly(END, -1L, END).inOrder()
             assertThat(longs(c, "SELECT insulinPeakTime FROM boluses ORDER BY id")).containsExactly(PEAK, -1L, -1L).inOrder()
             assertThat(doubles(c, "SELECT concentration FROM boluses")).containsExactly(1.0, 1.0, 1.0)
             assertThat(strings(c, "SELECT insulinLabel FROM effectiveProfileSwitches")).containsExactly("Lyumjev")

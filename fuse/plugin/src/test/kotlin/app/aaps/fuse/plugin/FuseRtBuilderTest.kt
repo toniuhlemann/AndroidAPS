@@ -2,6 +2,7 @@ package app.aaps.fuse.plugin
 
 import app.aaps.core.interfaces.aps.APSResult
 import app.aaps.fuse.core.controller.FuseController
+import app.aaps.fuse.core.controller.SmbStatus
 import app.aaps.fuse.core.predictor.PredictorResult
 import app.aaps.fuse.core.predictor.TrajectoryPoint
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -149,5 +150,27 @@ class FuseRtBuilderTest {
     @Test
     fun `eine Bahn ohne einen zweiten Punkt ergibt keine Kurve`() {
         assertNull(FuseRtBuilder.predictions(bahn(minuten = 3), now))
+    }
+
+    /**
+     * AAPS zeigt `RT.smbAllowed` ab 4.0.2 als SMB-Dreieck am Glukosering. Ohne Angabe stuende es unter FUSE
+     * dauerhaft auf "gesperrt" - deshalb sagt FUSE es selbst, aus seinem typisierten SMB-Status.
+     */
+    @Test
+    fun `smbAllowed sagt, ob dieser Zyklus einen SMB geben konnte`() {
+        fun erlaubt(status: SmbStatus.State?, smb: Double = 0.0, gate: FusePumpGate.Result = allowed) =
+            FuseRtBuilder.build(now, 160.0, 100.0, 2.0, decision(smb), null, gate, 50.0, smbState = status?.name).smbAllowed
+
+        assertEquals(true, erlaubt(SmbStatus.State.FREE, smb = 0.2))
+        // Kein Bedarf ist kein Verbot.
+        assertEquals(true, erlaubt(SmbStatus.State.NO_DEMAND))
+        assertEquals(false, erlaubt(SmbStatus.State.STOP))
+        assertEquals(false, erlaubt(SmbStatus.State.UNKNOWN))
+        // Ein Zyklus ohne Status (Ausnahmepfad) gibt keinen SMB.
+        assertEquals(false, erlaubt(null))
+        // Gegen eine nicht erlaubte Pumpe geht nichts hinaus, auch wenn FUSE frei waere.
+        assertEquals(false, erlaubt(SmbStatus.State.FREE, smb = 0.2, gate = blocked))
+        // Geht eine Menge hinaus, war sie erlaubt - auch wenn der Normalweg STOP nennt (das Konto hat geliefert).
+        assertEquals(true, erlaubt(SmbStatus.State.STOP, smb = 0.2))
     }
 }

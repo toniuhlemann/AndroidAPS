@@ -1,9 +1,11 @@
 package app.aaps.workflow
 
+import androidx.collection.LongSparseArray
 import app.aaps.core.data.aps.SMBDefaults
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.model.CA
 import app.aaps.core.data.model.TE
+import app.aaps.core.data.time.SystemTimeZone
 import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.aps.APSResult
 import app.aaps.core.interfaces.aps.AutosensData
@@ -58,7 +60,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.abs
 import kotlin.math.max
@@ -127,6 +128,9 @@ class PrepareGraphDataRunner(
         }
         if (isStopped()) return WorkOutcome.Stopped
         val bgLoaded = started.elapsedNow()
+
+        // Before anything is picked with the window: the post pass moves it on only at the end of the run (#5614).
+        if (data.liveWindow) data.overviewData.moveLiveWindowTo(Instant.fromEpochMilliseconds(dateUtil.now()), SystemTimeZone.current())
 
         // ===== Phases 2 & 3: bucketed data and BG readings → cache (was PrepareBucketedDataWorker, PrepareBgDataWorker) =====
         // Fork patch 0033: for MAIN they run after the loop, see prepareGraphsAfterLoop.
@@ -245,6 +249,42 @@ class PrepareGraphDataRunner(
      */
     internal fun carbsForBucket(windowCarbs: List<CA>, bgTime: Long): List<CA> =
         windowCarbs.filter { it.timestamp in (bgTime - T.mins(5).msecs() + 1)..bgTime }
+
+    /** The result of [deviationSlopes]. The default values are the ones used when there is no hour of rows to read. */
+    internal data class DeviationSlopes(val fromMaxDeviation: Double = 0.0, val fromMinDeviation: Double = 999.0)
+
+    /**
+     * The deviation slopes over the last hour, for the meal detection: from the highest and from the lowest
+     * average deviation in that hour to [avgDeviation] at [bgTime]. The oref1 and the oref pass both use it.
+     *
+     * The rows of that hour are the rows after [hourAgoIndex] in [table]. The row of [bgTime] is not there yet.
+     * A full hour has 11 rows, but a reading below 39, a reading without a profile or a gap in the readings
+     * gets no row, so there can be fewer. Then only the rows that are there are read. Before, the read went
+     * past the end of the table, the IOB and COB pass failed and the loop did not run for that reading.
+     *
+     * `internal` so it can be unit-tested.
+     */
+    internal fun deviationSlopes(table: LongSparseArray<AutosensData>, hourAgoIndex: Int, avgDeviation: Double, bgTime: Long): DeviationSlopes {
+        var slopeFromMaxDeviation = 0.0
+        var slopeFromMinDeviation = 999.0
+        var maxDeviation = 0.0
+        var minDeviation = 999.0
+        val lastIndex = min(hourAgoIndex + 11, table.size() - 1)
+        for (index in hourAgoIndex + 1..lastIndex) {
+            val ad = table.valueAt(index)
+            aapsLogger.debug(LTag.AUTOSENS) { ">>>>> past=${index - hourAgoIndex} ad=$ad" }
+            val deviationSlope = (ad.avgDeviation - avgDeviation) / (ad.time - bgTime) * 1000 * 60 * 5
+            if (ad.avgDeviation > maxDeviation) {
+                slopeFromMaxDeviation = min(0.0, deviationSlope)
+                maxDeviation = ad.avgDeviation
+            }
+            if (ad.avgDeviation < minDeviation) {
+                slopeFromMinDeviation = max(0.0, deviationSlope)
+                minDeviation = ad.avgDeviation
+            }
+        }
+        return DeviationSlopes(slopeFromMaxDeviation, slopeFromMinDeviation)
+    }
 
     // ---------- Phase 1 helpers (LoadBgDataWorker logic) ----------
 
@@ -441,34 +481,16 @@ class PrepareGraphDataRunner(
                 val bgi = -iob.activity * sens * 5
                 val deviation = delta - bgi
                 val avgDeviation = ((avgDelta - bgi) * 1000).roundToLong() / 1000.0
-                var slopeFromMaxDeviation = 0.0
-                var slopeFromMinDeviation = 999.0
+                var slopes = DeviationSlopes()
 
                 // https://github.com/openaps/oref0/blob/master/lib/determine-basal/cob-autosens.js#L169
                 if (i < bucketedData.size - 16) { // we need 1h of data to calculate minDeviationSlope
-                    var maxDeviation = 0.0
-                    var minDeviation = 999.0
                     val hourAgo = bgTime + 10 * 1000 - 60 * 60 * 1000L
                     val hourAgoData = ads.getAutosensDataAtTime(hourAgo)
                     if (hourAgoData != null) {
                         val initialIndex = autosensDataTable.indexOfKey(hourAgoData.time)
                         aapsLogger.debug(LTag.AUTOSENS) { ">>>>> bucketed_data.size()=" + bucketedData.size + " i=" + i + " hourAgoData=" + hourAgoData.toString() }
-                        var past = 1
-                        while (past < 12) {
-                            val ad = autosensDataTable.valueAt(initialIndex + past)
-                            aapsLogger.debug(LTag.AUTOSENS) { ">>>>> past=$past ad=$ad" }
-                            // let it here crash on NPE to get more data as i cannot reproduce this bug
-                            val deviationSlope = (ad.avgDeviation - avgDeviation) / (ad.time - bgTime) * 1000 * 60 * 5
-                            if (ad.avgDeviation > maxDeviation) {
-                                slopeFromMaxDeviation = min(0.0, deviationSlope)
-                                maxDeviation = ad.avgDeviation
-                            }
-                            if (ad.avgDeviation < minDeviation) {
-                                slopeFromMinDeviation = max(0.0, deviationSlope)
-                                minDeviation = ad.avgDeviation
-                            }
-                            past++
-                        }
+                        slopes = deviationSlopes(autosensDataTable, initialIndex, avgDeviation, bgTime)
                     } else {
                         aapsLogger.debug(LTag.AUTOSENS) { ">>>>> bucketed_data.size()=${bucketedData.size} i=$i hourAgoData=null" }
                     }
@@ -512,8 +534,8 @@ class PrepareGraphDataRunner(
                 autosensData.delta = delta
                 autosensData.avgDelta = avgDelta
                 autosensData.avgDeviation = avgDeviation
-                autosensData.slopeFromMaxDeviation = slopeFromMaxDeviation
-                autosensData.slopeFromMinDeviation = slopeFromMinDeviation
+                autosensData.slopeFromMaxDeviation = slopes.fromMaxDeviation
+                autosensData.slopeFromMinDeviation = slopes.fromMinDeviation
 
                 // If mealCOB is zero but all deviations since hitting COB=0 are positive, exclude from autosens
                 if (autosensData.cob > 0 || autosensData.absorbing || autosensData.mealCarbs > 0) {
@@ -571,7 +593,7 @@ class PrepareGraphDataRunner(
 
                 // add one neutral deviation every 2 hours to help decay over long exclusion periods
                 // Local wall clock, exactly what GregorianCalendar read before.
-                val local = Instant.fromEpochMilliseconds(bgTime).toLocalDateTime(TimeZone.currentSystemDefault())
+                val local = Instant.fromEpochMilliseconds(bgTime).toLocalDateTime(SystemTimeZone.current())
                 val minute = local.minute
                 val hours = local.hour
                 if (minute in 0..4 && hours % 2 == 0) autosensData.extraDeviation.add(0.0)
@@ -672,33 +694,16 @@ class PrepareGraphDataRunner(
                 val bgi = -iob.activity * sens * 5
                 val deviation = delta - bgi
                 val avgDeviation = ((avgDelta - bgi) * 1000).roundToLong() / 1000.0
-                var slopeFromMaxDeviation = 0.0
-                var slopeFromMinDeviation = 999.0
+                var slopes = DeviationSlopes()
 
                 // https://github.com/openaps/oref0/blob/master/lib/determine-basal/cob-autosens.js#L169
                 if (i < bucketedData.size - 16) {
-                    var maxDeviation = 0.0
-                    var minDeviation = 999.0
                     val hourAgo = bgTime + 10 * 1000 - 60 * 60 * 1000L
                     val hourAgoData = ads.getAutosensDataAtTime(hourAgo)
                     if (hourAgoData != null) {
                         val initialIndex = autosensDataTable.indexOfKey(hourAgoData.time)
                         aapsLogger.debug(LTag.AUTOSENS) { ">>>>> bucketed_data.size()=" + bucketedData.size + " i=" + i + " hourAgoData=" + hourAgoData.toString() }
-                        var past = 1
-                        while (past < 12) {
-                            val ad = autosensDataTable.valueAt(initialIndex + past)
-                            aapsLogger.debug(LTag.AUTOSENS) { ">>>>> past=$past ad=$ad" }
-                            val deviationSlope = (ad.avgDeviation - avgDeviation) / (ad.time - bgTime) * 1000 * 60 * 5
-                            if (ad.avgDeviation > maxDeviation) {
-                                slopeFromMaxDeviation = min(0.0, deviationSlope)
-                                maxDeviation = ad.avgDeviation
-                            }
-                            if (ad.avgDeviation < minDeviation) {
-                                slopeFromMinDeviation = max(0.0, deviationSlope)
-                                minDeviation = ad.avgDeviation
-                            }
-                            past++
-                        }
+                        slopes = deviationSlopes(autosensDataTable, initialIndex, avgDeviation, bgTime)
                     } else {
                         aapsLogger.debug(LTag.AUTOSENS) { ">>>>> bucketed_data.size()=${bucketedData.size} i=$i hourAgoData=null" }
                     }
@@ -742,8 +747,8 @@ class PrepareGraphDataRunner(
                 autosensData.delta = delta
                 autosensData.avgDelta = avgDelta
                 autosensData.avgDeviation = avgDeviation
-                autosensData.slopeFromMaxDeviation = slopeFromMaxDeviation
-                autosensData.slopeFromMinDeviation = slopeFromMinDeviation
+                autosensData.slopeFromMaxDeviation = slopes.fromMaxDeviation
+                autosensData.slopeFromMinDeviation = slopes.fromMinDeviation
 
                 // calculate autosens only without COB
                 if (autosensData.cob <= 0) {
@@ -848,8 +853,11 @@ class PrepareGraphDataRunner(
 
         data.signals.emitProgress(CalculationWorkflow.ProgressData.PREPARE_IOB_AUTOSENS_DATA, 0)
 
-        val now = dateUtil.now().toDouble()
+        val now = dateUtil.now()
         var time = fromTime
+        // A future time has no autosens data. The future BGI therefore takes the ISF for carbs as it is now.
+        // The past BGI uses the same ISF, so the line goes on at "now" with no jump (#5304).
+        val isfForFuture = if (endTime > now) IsfForCarbs.load(persistenceLayer, now, now) else null
 
         val iobListCompose: MutableList<GraphDataPoint> = ArrayList()
         val absIobListCompose: MutableList<GraphDataPoint> = ArrayList()
@@ -889,10 +897,6 @@ class PrepareGraphDataRunner(
                     cobFailOverListCompose.add(CobFailOverPoint(time, autosensData.cob))
                 }
 
-                val bgiCompose: Double = iob.activity * autosensData.sens * 5.0
-                if (time <= now) bgiListCompose.add(GraphDataPoint(time, bgiCompose))
-                else bgiPredictionListCompose.add(GraphDataPoint(time, bgiCompose))
-
                 val deviationType = when {
                     autosensData.type == "uam"          -> DeviationType.UAM
                     autosensData.type == "csf"          -> DeviationType.CSF
@@ -907,6 +911,13 @@ class PrepareGraphDataRunner(
 
                 dsMaxListCompose.add(GraphDataPoint(time, autosensData.slopeFromMaxDeviation))
                 dsMinListCompose.add(GraphDataPoint(time, autosensData.slopeFromMinDeviation))
+            }
+
+            if (time <= now) {
+                autosensData?.let { bgiListCompose.add(GraphDataPoint(time, iob.activity * it.sens * 5.0)) }
+            } else if (isfForFuture != null) {
+                val isf = isfForFuture.isfMgdl(profile, time, resultsUntil = now)
+                bgiPredictionListCompose.add(GraphDataPoint(time, iob.activity * isf * 5.0))
             }
 
             if (time <= now) activityListCompose.add(GraphDataPoint(time, iob.activity))

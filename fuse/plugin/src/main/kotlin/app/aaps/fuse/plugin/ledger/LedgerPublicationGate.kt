@@ -359,7 +359,8 @@ object LedgerPublicationGate {
         // data-class copy teilt reason (StringBuilder) mit dem Original -
         // das Original wird verworfen, der Anhang landet also genau einmal
         // in der publizierten Zeile.
-        val stripped = rt.copy(units = null, deliverAt = null)
+        // smbAllowed ist reine Anzeige (SMB-Dreieck von AAPS ab 4.0.2): dieser Zyklus gibt keinen SMB hinaus.
+        val stripped = rt.copy(units = null, deliverAt = null, smbAllowed = false)
         stripped.reason.append(" | ").append(reason)
         return stripped
     }

@@ -1,13 +1,14 @@
 package app.aaps.fuse.plugin
 
 import app.aaps.core.data.model.ICfg
+import app.aaps.core.data.time.SystemTimeZone
 import app.aaps.core.interfaces.profile.EffectiveProfile
+import app.aaps.core.interfaces.utils.MidnightTime
 import app.aaps.core.objects.profile.ProfileSealed
 import app.aaps.fuse.core.controller.InterventionStamp
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.GV
 import app.aaps.core.data.model.TB
-import app.aaps.core.utils.MidnightUtils
 import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.pump.defs.PumpType
@@ -676,7 +677,7 @@ class TransportWiringTest : TestBaseWithProfile() {
     }
 
     private fun asOfBasal(b: AsOfBehandlungen, ts: Long): Double {
-        val sek = app.aaps.core.utils.MidnightUtils.secondsFromMidnight(ts)
+        val sek = MidnightTime.secondsFromMidnight(ts, SystemTimeZone.current())
         return b.basalSek.lastOrNull { it.first <= sek }?.second ?: b.basalSek.first().second
     }
 
@@ -5306,12 +5307,12 @@ class TransportWiringTest : TestBaseWithProfile() {
         // ISF je Tagesminute aus dem Trail (das Profil ist zeitabhaengig).
         val isfProMin = HashMap<Int, Double>()
         // DIESELBE FUNKTION AUF BEIDEN SEITEN (Toni 23.08. Abend): der Runner
-        // fragt mit MidnightUtils.secondsFromMidnight - also fuellt die Karte
+        // fragt mit MidnightTime.secondsFromMidnight - also fuellt die Karte
         // mit EXAKT dieser Funktion statt einer parallelen Calendar-Rechnung.
         // Konsistenz per Konstruktion; der fruehere UTC-Modulo verschob unter
         // CEST um zwei Stunden (falscher Abend-ISF, zu aggressiv).
         zyklen.forEach { z ->
-            isfProMin[app.aaps.core.utils.MidnightUtils.secondsFromMidnight(z.ts) / 60] = z.isf
+            isfProMin[MidnightTime.secondsFromMidnight(z.ts, SystemTimeZone.current()) / 60] = z.isf
         }
         val replayProfil = org.mockito.kotlin.spy(rigProfil)
         org.mockito.kotlin.doAnswer { inv ->
@@ -5339,7 +5340,7 @@ class TransportWiringTest : TestBaseWithProfile() {
                 (0 until a.length()).map { i -> a.getJSONObject(i).let { it.getInt("sek") to it.getDouble("ziel") } }.sortedBy { it.first }
             }
             if (zielPlan != null && zielPlan.isNotEmpty()) whenever(replayProfil.getTargetMgdl()).thenAnswer {
-                val sek = app.aaps.core.utils.MidnightUtils.secondsFromMidnight(clock)
+                val sek = MidnightTime.secondsFromMidnight(clock, SystemTimeZone.current())
                 zielPlan.lastOrNull { it.first <= sek }?.second ?: zielPlan.first().second
             }
         }
@@ -6965,7 +6966,7 @@ class TransportWiringTest : TestBaseWithProfile() {
             rearmUpUkfWert = 0.15
             // Der Kantenzeitpunkt: NightEndMin liegt bei 480 (08:00). Der
             // Lauf startet 10 min davor, in der Nacht.
-            val mitternacht = start - (app.aaps.core.utils.MidnightUtils.secondsFromMidnight(start) * 1000L)
+            val mitternacht = start - (MidnightTime.secondsFromMidnight(start, SystemTimeZone.current()) * 1000L)
             clock = mitternacht + (470L * 60_000L) - 60_000L
             val laufStart = clock + 60_000L
             // HOCH: BG ueber Ziel, aber INNERHALB des Totbands
@@ -8161,7 +8162,7 @@ class TransportWiringTest : TestBaseWithProfile() {
             steigungProMin = 0.0
             maxSmbU = 0.0
             langsamerKanal(an = true, faktor = 4.0, einstieg = 0)
-            val minute = MidnightUtils.secondsFromMidnight(start) / 60
+            val minute = MidnightTime.secondsFromMidnight(start, SystemTimeZone.current()) / 60
             val beginn = if (nachts) (minute + 1440 - 60) % 1440 else (minute + 180) % 1440
             whenever(preferences.get(FuseDoubleKey.SlowChannelNightFactor)).thenReturn(2.0)
             whenever(preferences.get(FuseIntKey.SlowChannelNightStartMin)).thenReturn(beginn)
@@ -9513,7 +9514,7 @@ class TransportWiringTest : TestBaseWithProfile() {
      */
     @Test
     fun `Schwanz-Endpruefung kuerzt statt zu verwerfen`() = runBlocking<Unit> {
-        val startTod = app.aaps.core.utils.MidnightUtils.secondsFromMidnight(start) / 60
+        val startTod = MidnightTime.secondsFromMidnight(start, SystemTimeZone.current()) / 60
         val profil = org.mockito.kotlin.spy(rigProfil)
         org.mockito.kotlin.doAnswer { inv ->
             val min = (inv.getArgument<Int>(0) / 60) % 1440

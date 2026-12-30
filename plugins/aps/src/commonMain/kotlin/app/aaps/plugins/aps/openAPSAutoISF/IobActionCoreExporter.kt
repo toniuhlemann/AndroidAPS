@@ -149,7 +149,8 @@ class IobActionCoreExporter(
                 runCatchingNotCancel {
                     val pump = activePlugin.activePump
                     put("device", buildJsonObject {
-                        putOpt("reservoir", ch.fromPump(pump.reservoirLevel.value).finiteOrNull())
+                        // Null when the level is not known yet (4.0.2): the key is then left out.
+                        putOpt("reservoir", pump.reservoirLevel.value?.let { ch.fromPump(it).finiteOrNull() })
                         putOpt("battery", pump.batteryLevel.value)
                     })
                 }

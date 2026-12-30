@@ -2,11 +2,12 @@ package app.aaps.fuse.plugin
 
 import app.aaps.core.data.model.PS
 import app.aaps.core.data.model.data.Block
+import app.aaps.core.data.time.SystemTimeZone
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.profile.Profile
 import app.aaps.core.interfaces.queue.CommandQueue
+import app.aaps.core.interfaces.utils.MidnightTime
 import app.aaps.core.objects.profile.ProfileSealed
-import app.aaps.core.utils.MidnightUtils
 import app.aaps.fuse.core.controller.FuseController
 import app.aaps.fuse.plugin.ledger.FuseLedgerAdapter
 import app.aaps.shared.tests.TestBaseWithProfile
@@ -247,7 +248,7 @@ class TbrUrteilProfilwechselTest : TestBaseWithProfile() {
     @Test
     fun `the counter-probe of the review of the fourth version - above the basal of now before a switch that ends the TBR`() {
         // noon of the day of t0: the basal step 10 minutes later then lies far from midnight in every time zone
-        val mittag = t0 - MidnightUtils.milliSecFromMidnight(t0) + 12 * 60 * minute
+        val mittag = t0 - MidnightTime.millisFromMidnight(t0, SystemTimeZone.current()) + 12 * 60 * minute
         val stufe = listOf(Block((12 * 60 + 10) * minute, 0.8), Block((12 * 60 - 10) * minute, 1.6))
         val profil: Profile = ProfileSealed.EPS(effectiveProfileSwitch.copy(basalBlocks = stufe, originalPsId = 3), activePlugin)
         assertEquals(0.8, profil.getBasal(mittag), 1e-12) { "test setup: the basal of now" }
